@@ -34,7 +34,8 @@ func TestAppIcons(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range config.Icons {
-		if !strings.Contains(string(b), "    "+name+": '<") {
+		js := string(b)
+		if !strings.Contains(js, "    "+name+": '<") && !strings.Contains(js, "    "+name+": [") && !strings.Contains(js, "    \""+name+"\": [") {
 			t.Errorf("app.js has no glyph %q", name)
 		}
 	}

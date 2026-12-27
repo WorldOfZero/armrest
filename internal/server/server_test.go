@@ -71,8 +71,8 @@ func TestDemoServes(t *testing.T) {
 		json.Unmarshal(b, &m)
 		return m
 	}
-	if m := read(); m["t"] != "hello" {
-		t.Fatalf("first message = %v", m)
+	if m := read(); m["t"] != "hello" || m["app"] != web.Build().Version {
+		t.Fatalf("first message = %v, want hello with the app version", m)
 	}
 	m := read()
 	if m["t"] != "state" {

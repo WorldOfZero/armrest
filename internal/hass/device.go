@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ var keyPresets = map[string]map[device.Key]string{
 		device.KeyUp: "DPAD_UP", device.KeyDown: "DPAD_DOWN", device.KeyLeft: "DPAD_LEFT",
 		device.KeyRight: "DPAD_RIGHT", device.KeySelect: "DPAD_CENTER", device.KeyBack: "BACK",
 		device.KeyHome: "HOME", device.KeyMenu: "MENU", device.KeyPlayPause: "MEDIA_PLAY_PAUSE",
+		device.KeyCaptions: "CAPTIONS",
 	},
 	// The Xbox integration.
 	"console": {
@@ -126,7 +128,9 @@ func (d *Device) logPicture(e Entity) {
 	if !seen {
 		pic, _ := e.Attributes["entity_picture"].(string)
 		local, _ := e.Attributes["entity_picture_local"].(string)
-		d.c.logf("hass: %s: no picture for %q: entity_picture=%.120q entity_picture_local=%.120q", d.id, title, pic, local)
+		app, _ := e.Attributes["app_name"].(string)
+		id, _ := e.Attributes["media_content_id"].(string)
+		d.c.logf("hass: %s: no picture for %q: entity_picture=%.120q entity_picture_local=%.120q app_name=%q media_content_id=%.120q", d.id, title, pic, local, app, id)
 	}
 }
 
@@ -147,8 +151,18 @@ func artURL(a map[string]any) string {
 			return "https://" + strings.TrimPrefix(pic, "http://")
 		}
 	}
+	// YouTube through Cast gives no picture, but its media_content_id is
+	// the id of the video, and YouTube serves a thumbnail for each id.
+	app, _ := a["app_name"].(string)
+	id, _ := a["media_content_id"].(string)
+	if strings.EqualFold(app, "YouTube") && youTubeID.MatchString(id) {
+		return "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"
+	}
 	return ""
 }
+
+// youTubeID is the form of the id of a YouTube video.
+var youTubeID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
 // nowPlaying reads what plays now from a media_player entity, or nil.
 func nowPlaying(e Entity) *device.NowPlaying {

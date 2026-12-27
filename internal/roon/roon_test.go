@@ -623,3 +623,40 @@ func TestStateCopy(t *testing.T) {
 		t.Error("State returns the pointer of the Zone, not a copy")
 	}
 }
+
+// TestMissingZoneLogsNames: with no zone of the name, the zone logs the
+// names that the Core has, once for each set of names.
+func TestMissingZoneLogsNames(t *testing.T) {
+	var logs []string
+	z := New("music", "", "Home Audio", t.TempDir(), func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) })
+	body := []byte(`{"zones":[{"zone_id":"1","display_name":"Living Room"},{"zone_id":"2","display_name":"Kitchen"}]}`)
+	for i := 0; i < 2; i++ {
+		if err := z.apply(&message{verb: "CONTINUE", name: "Subscribed", contentType: "application/json", body: body}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], `no zone named "Home Audio"`) || !strings.Contains(logs[0], `"Kitchen", "Living Room"`) {
+		t.Fatalf("logs = %q", logs)
+	}
+}
+
+// TestZoneByGroupOrOutput: a zone is found by its name, by a group named
+// for it, or by one of its outputs.
+func TestZoneByGroupOrOutput(t *testing.T) {
+	for _, c := range []struct{ name, body string }{
+		{"exact", `{"zones":[{"zone_id":"1","display_name":"Home Audio"}]}`},
+		{"group", `{"zones":[{"zone_id":"1","display_name":"Home Audio + 2"}]}`},
+		{"output", `{"zones":[{"zone_id":"1","display_name":"Kitchen + 1","outputs":[{"output_id":"a","display_name":"Kitchen"},{"output_id":"b","display_name":"Home Audio"}]}]}`},
+	} {
+		z := New("music", "", "Home Audio", t.TempDir(), nil)
+		if err := z.apply(&message{verb: "CONTINUE", name: "Subscribed", contentType: "application/json", body: []byte(c.body)}); err != nil {
+			t.Fatal(err)
+		}
+		z.mu.Lock()
+		got := z.target()
+		z.mu.Unlock()
+		if got == nil {
+			t.Errorf("%s: no zone", c.name)
+		}
+	}
+}

@@ -44,8 +44,8 @@ Guesses until [[spike-ha-latency]] and the first slice measure them.
 
 ## NFC
 
-- The NFC tag holds the HTTPS URL of the remote, with the room: `https://<remote name>/?room=media`.
-- Android: a tag opens the URL. If the app is installed from Chrome, Chrome can open the URL in the installed app. *To verify.*
+- The NFC tag holds the HTTPS URL of the remote: `https://armrest.comet-stork.ts.net/`. A tag can open a page: `?page=pad`, `?page=now`, `?page=apps` or `?page=room`.
+- Android: a tag opens the URL. When Chrome installed the app as a WebAPK, the URL opens in the installed app. Chrome installs a WebAPK only with PNG icons in the manifest, so the manifest has 192 and 512 px PNG icons. *To verify.*
 - iPhone: a tag shows a banner, and a tap opens the URL in Safari, not in the home-screen app. So the page in Safari must be as fast as the installed app. It is, because the service worker works in Safari too.
 
 ## The couch device

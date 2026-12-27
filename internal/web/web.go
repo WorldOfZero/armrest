@@ -45,6 +45,10 @@ func Build() *App {
 		Files: map[string][]byte{
 			"/manifest.webmanifest": []byte(read("manifest.webmanifest")),
 			"/icon.svg":             []byte(read("icon.svg")),
+			// PNG icons: Chrome on Android needs them to install the app as
+			// a WebAPK, which opens links (and NFC tags) to the remote.
+			"/icon-192.png": []byte(read("icon-192.png")),
+			"/icon-512.png": []byte(read("icon-512.png")),
 		},
 	}
 	var buf bytes.Buffer

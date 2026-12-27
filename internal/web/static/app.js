@@ -24,9 +24,21 @@
     blinds: '<path d="M3 3h18M5 3v12M19 3v12M5 7h14M5 11h14M5 15h14M12 15v4"/><circle cx="12" cy="20.5" r="1.5"/>',
     book: '<path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 21a2 2 0 0 1 2-2h14v2"/>',
   };
+  // The icons of apps, as white glyphs: traces of the real icons. YouTube,
+  // Crunchyroll and Tailscale are from Simple Icons (CC0); Moonfin is from
+  // Moonfin-Core (GPL-3.0); Movie Night is from its repository. Each is
+  // [viewBox, paths]. The names are in config.Icons.
+  const ICON_BRANDS = {
+    youtube: ["0 0 24 24", '<path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>'],
+    crunchyroll: ["0 0 24 24", '<path d="M2.909 13.436C2.914 7.61 7.642 2.893 13.468 2.898c5.576.005 10.137 4.339 10.51 9.819q.021-.351.022-.706C24.007 5.385 18.64.006 12.012 0S.007 5.36 0 11.988 5.36 23.994 11.988 24q.412 0 .815-.027c-5.526-.338-9.9-4.928-9.894-10.538Zm16.284.155a4.1 4.1 0 0 1-4.095-4.103 4.1 4.1 0 0 1 2.712-3.855 8.95 8.95 0 0 0-4.187-1.037 9.007 9.007 0 1 0 8.997 9.016q-.001-.847-.15-1.651a4.1 4.1 0 0 1-3.278 1.63Z"/>'],
+    tailscale: ["0 0 24 24", '<path d="M24 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm-9 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm0-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm6-6a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 24a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm18 .5a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm9-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm-3 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 3a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 5.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/>'],
+    moonfin: ["206 129 612 612", '<path d="M580.593,137.312c0.236,1.437-1.764,1.397-2.792,1.682 c-9.692,2.687-20.11,4.17-29.967,7.043c-121.791,35.504-202.149,150.49-179.921,278.449 c12.427,71.54,55.048,119.207,132.449,97.079c88.146-25.199,99.429-101.063,147.839-164.161 c20.295-26.453,44.824-49.573,71.482-69.518c4.092-3.062,44.959-31.555,46.91-29.58 c-4.974,18.877-12.625,36.926-17.711,55.778c-17.376,64.396-23.167,162.393,67.715,164.225l-10.013,39.99 c-16.446-7.617-33.575-13.262-51.63-15.857c-31.725-4.561-68.255-0.546-99.549,6.166 c-81.083,17.391-149.924,71.416-231.798,89.202c-65.253,14.176-171.515,7.963-199.029-64.993 c-32.857-87.123-17.129-196.894,34.796-273.239C329.708,156.173,458.551,108.174,580.593,137.312z"/><path d="M796.599,546.311c-8.783,22.644-20.315,44.297-34.604,63.909 c-16.913-7.035-35.708-8.954-53.939-7.959c-101.271,5.523-183.793,95.852-288.454,89.052l14.808,4.677 c94.845,28.604,181.214-45.296,270.697-49.677c3.07-0.15,25.483-0.402,25.47,2.49 c-42.221,42.774-97.662,73.834-156.791,86.189c-120.75,25.23-242.358-26.603-312.177-126.206l0.484-1.478 c25.284,19.74,57.578,33.429,89.297,38.703c134.365,22.345,209.318-77.749,329.022-102.394 C719.682,535.531,757.934,534.758,796.599,546.311z"/>'],
+    "movie-night": ["25 25 58 58", '<path fill-rule="evenodd" d="M28.5,32h51.0a3.5,3.5 0 0 1 3.5,3.5v37.0a3.5,3.5 0 0 1 -3.5,3.5h-51.0a3.5,3.5 0 0 1 -3.5,-3.5v-37.0a3.5,3.5 0 0 1 3.5,-3.5zM30.5,43h47.0a1.5,1.5 0 0 1 1.5,1.5v19.0a1.5,1.5 0 0 1 -1.5,1.5h-47.0a1.5,1.5 0 0 1 -1.5,-1.5v-19.0a1.5,1.5 0 0 1 1.5,-1.5zM30,35.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM30,68.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM39,35.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM39,68.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM48,35.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM48,68.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM57,35.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM57,68.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM66,35.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM66,68.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM75,35.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1zM75,68.5h3a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1z"/><path d="M48,47.5L61,54L48,60.5z"/>'],
+  };
   const ICON = {
     prev: '<svg viewBox="0 0 24 24"><path d="M19 5v14l-9-7zM6 5v14"/></svg>',
     next: '<svg viewBox="0 0 24 24"><path d="M5 5v14l9-7zM18 5v14"/></svg>',
+    cc: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M10.5 10a2.5 2.5 0 1 0 0 4M17.5 10a2.5 2.5 0 1 0 0 4"/></svg>',
     play: '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>',
     pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
   };
@@ -86,7 +98,9 @@
     ws.onmessage = (ev) => {
       heard();
       const m = JSON.parse(ev.data);
-      if (m.t === "state") {
+      if (m.t === "hello") {
+        update(m.app);
+      } else if (m.t === "state") {
         state = m.s;
         app.classList.remove("stale");
         if (!touched && !saved) go(openingPage(state), true);
@@ -109,6 +123,17 @@
   function reconnect() {
     if (ws.readyState <= 1) return;
     ws = new WebSocket(ws.url); connect();
+  }
+  // update reloads the page when the server has a newer one. The page
+  // opens from the cache and a new one loads in the background, but an app
+  // on the home screen is often resumed, not started again, so it kept an
+  // old page. Once for each version, so a failed load cannot loop.
+  function update(v) {
+    const mine = document.querySelector('meta[name="armrest-version"]').content;
+    if (!v || v === mine) return;
+    try { if (sessionStorage.getItem("ar.reload") === v) return; sessionStorage.setItem("ar.reload", v); } catch (e) { return; }
+    const clear = window.caches ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : Promise.resolve();
+    clear.catch(() => {}).then(() => location.reload());
   }
   function conn() { $("#conn").textContent = open ? "" : "connecting"; }
 
@@ -314,6 +339,7 @@
         if (state) { state.activity = id; starting = a ? a.label : id; render(); }
       } else if (t === "media") { send({ t: "media", a: id }, el); if (id === "play-pause") guessPlay(); }
       else if (t === "scene") send({ t: "scene", id }, el);
+      else if (t === "key") send({ t: "k", k: id, p: "tap" }, el);
       else if (t === "ctl") { send({ t: "ctl", id }, el); guessCtl(id); }
       else if (t === "fix") send({ t: "fix" }, el);
       else if (t === "go") go(id);
@@ -422,7 +448,7 @@
       const tile = appTile(nw);
       const art = nw.art ? ` img" style="background-image:url('${esc(nw.art)}')` :
         tile && tile.color ? `" style="background:${esc(tile.color)}` : "";
-      const face = !nw.art && tile && ICON_APPS[tile.icon] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[tile.icon]}</svg>` : esc((nw.title[0] || "").toLowerCase());
+      const face = !nw.art && tile && glyph(tile.icon) ? glyph(tile.icon) : esc((nw.title[0] || "").toLowerCase());
       $("#p-now").innerHTML =
         `<div id="art" class="${s.kind === "watch" ? "wide" : ""}${art}">${face}</div>` +
         `<div id="napp">${esc(nw.app ? nw.label + " · " + nw.app : nw.label)}</div>` +
@@ -430,7 +456,9 @@
         `<div id="bar"><i></i></div><div id="times"><span id="tpos"></span><span>${fmt(nw.duration)}</span></div>` +
         `<div class="row"><button class="ib t" data-a="media:previous"><i>${ICON.prev}</i></button>` +
         `<button class="ib big t${nw.assumed ? " as" : ""}" data-a="media:play-pause"><i>${nw.playing ? ICON.pause : ICON.play}</i></button>` +
-        `<button class="ib t" data-a="media:next"><i>${ICON.next}</i></button></div>`;
+        `<button class="ib t" data-a="media:next"><i>${ICON.next}</i></button></div>` +
+        // Subtitles: the captions key of Android TV, in the apps that know it.
+        (s.kind === "watch" && s.pad ? `<div class="row sub"><button class="ib t" data-a="key:captions"><i>${ICON.cc}</i>subtitles</button></div>` : "");
       tick();
     } else if (nw && nw.app) {
       $("#p-now").innerHTML = `<p class="empty">${esc(nw.label)} shows <b>${esc(nw.app)}</b></p>`;
@@ -447,7 +475,7 @@
       go(PAGES.includes(page) ? page : "watch", true);
     }
     $("#p-apps").innerHTML = apps.length ? `<div class="tiles">${apps.map((a) =>
-      `<button class="tile app t" data-a="app:${esc(a.device)}/${esc(a.id)}"${a.color ? ` style="background:${esc(a.color)}"` : ""}>${ICON_APPS[a.icon] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[a.icon]}</svg>` : `<span class="ic">${esc((a.label[0] || "").toLowerCase())}</span>`}${esc(a.label)}</button>`
+      `<button class="tile app t" data-a="app:${esc(a.device)}/${esc(a.id)}"${a.color ? ` style="background:${esc(a.color)}"` : ""}>${glyph(a.icon) || `<span class="ic">${esc((a.label[0] || "").toLowerCase())}</span>`}${esc(a.label)}</button>`
     ).join("")}</div>` : "";
 
     // room
@@ -471,6 +499,13 @@
     drawVolume();
   }
 
+  // glyph is the white icon of an app tile: a trace of the real icon, or a
+  // generic outline glyph, or "".
+  function glyph(name) {
+    const b = ICON_BRANDS[name];
+    if (b) return `<svg class="gl br" viewBox="${b[0]}">${b[1]}</svg>`;
+    return ICON_APPS[name] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[name]}</svg>` : "";
+  }
   function thumb(u) { return `<i class="th" style="background-image:url('${esc(u)}')"></i>`; }
   // appTile is the app tile of what plays now, by its label: the room
   // gives the label of the tile in place of a package name, and Cast gives
@@ -485,7 +520,7 @@
     if (nw.art) return thumb(nw.art);
     const t = appTile(nw);
     if (!t) return "";
-    return `<i class="th tile-th"${t.color ? ` style="background:${esc(t.color)}"` : ""}>${ICON_APPS[t.icon] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[t.icon]}</svg>` : ""}</i>`;
+    return `<i class="th tile-th"${t.color ? ` style="background:${esc(t.color)}"` : ""}>${glyph(t.icon)}</i>`;
   }
 
   function word(st) {

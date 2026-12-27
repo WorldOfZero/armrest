@@ -89,6 +89,8 @@ const (
 	KeyHome      Key = "home"
 	KeyMenu      Key = "menu"
 	KeyPlayPause Key = "play-pause"
+	// KeyCaptions turns subtitles on or off, in the apps that know it.
+	KeyCaptions Key = "captions"
 )
 
 // Press is how a key is pressed.

@@ -43,8 +43,11 @@ func (s *Server) Handler() http.Handler {
 	})
 	for p, b := range s.App.Files {
 		ct := "image/svg+xml"
-		if strings.HasSuffix(p, ".webmanifest") {
+		switch {
+		case strings.HasSuffix(p, ".webmanifest"):
 			ct = "application/manifest+json"
+		case strings.HasSuffix(p, ".png"):
+			ct = "image/png"
 		}
 		mux.HandleFunc("GET "+p, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", ct)
@@ -144,7 +147,9 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			last = b
 			return c.Write(ctx, websocket.MessageText, b)
 		}
-		hello, _ := json.Marshal(map[string]any{"t": "hello", "v": s.Version})
+		// app is the version of the page: a phone that runs an older page
+		// from its cache reloads.
+		hello, _ := json.Marshal(map[string]any{"t": "hello", "v": s.Version, "app": s.App.Version})
 		if c.Write(ctx, websocket.MessageText, hello) != nil || writeState() != nil {
 			return
 		}

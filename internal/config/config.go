@@ -105,14 +105,20 @@ type App struct {
 	// Color is the color of the tile, such as "#1ba1e2". Empty is the
 	// accent color.
 	Color string `yaml:"color,omitempty"`
-	// Icon is a white outline glyph in the middle of the tile, one of
-	// Icons. Empty shows the initial of the label.
+	// Icon is a white glyph in the middle of the tile, one of Icons: the
+	// icon of an app, such as youtube, or a generic outline. Empty shows
+	// the initial of the label.
 	Icon string `yaml:"icon,omitempty"`
 }
 
 // Icons are the names of the glyphs of the app tiles. The web app draws
 // them (ICON_APPS in app.js).
-var Icons = []string{"moon", "play", "film", "network", "tv", "music", "globe", "star", "game", "book", "bulb", "blinds"}
+var Icons = []string{
+	// Traces of the icons of apps.
+	"youtube", "crunchyroll", "tailscale", "moonfin", "movie-night",
+	// Generic outline glyphs.
+	"moon", "play", "film", "network", "tv", "music", "globe", "star", "game", "book", "bulb", "blinds",
+}
 
 // Activity is a target state of the room ([[activities]]).
 type Activity struct {

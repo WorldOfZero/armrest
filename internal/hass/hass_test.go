@@ -176,6 +176,9 @@ func TestArtURL(t *testing.T) {
 		{map[string]any{"entity_picture": "http://i.ytimg.com/vi/x/hq.jpg"}, "https://i.ytimg.com/vi/x/hq.jpg"},
 		{map[string]any{"entity_picture_local": "/api/media_player_proxy/media_player.x?token=a"}, "/art/hass?p=%2Fapi%2Fmedia_player_proxy%2Fmedia_player.x%3Ftoken%3Da"},
 		{map[string]any{}, ""},
+		{map[string]any{"app_name": "YouTube", "media_content_id": "dQw4w9WgXcQ"}, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"},
+		{map[string]any{"app_name": "YouTube", "media_content_id": "not a video id"}, ""},
+		{map[string]any{"app_name": "Netflix", "media_content_id": "dQw4w9WgXcQ"}, ""},
 	} {
 		if got := artURL(c.attrs); got != c.want {
 			t.Errorf("artURL(%v) = %q, want %q", c.attrs, got, c.want)

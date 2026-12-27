@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/runewake2/armrest/internal/device"
@@ -125,7 +128,27 @@ func (z *Zone) apply(ans *message) error {
 	old := z.state
 	z.state = z.compute()
 	notify := differ(old, z.state)
+	// With no zone of the name, log the names that the Core has, once
+	// for each set of names, so the setup can be fixed.
+	var missing string
+	if z.target() == nil {
+		var names []string
+		for _, zn := range z.zones {
+			names = append(names, strconv.Quote(zn.DisplayName))
+		}
+		sort.Strings(names)
+		if list := strings.Join(names, ", "); list != z.loggedZones {
+			z.loggedZones = list
+			missing = list
+			if missing == "" {
+				missing = "none"
+			}
+		}
+	}
 	z.mu.Unlock()
+	if missing != "" {
+		z.logf("roon: no zone named %q; the zones of the Core are: %s", z.zoneName, missing)
+	}
 	if notify {
 		z.notify()
 	}
@@ -160,17 +183,36 @@ func differ(a, b device.State) bool {
 	return na != nb
 }
 
-// target returns the zone whose display_name is the zone name, or nil. If
-// two zones have the name, it returns the zone with the smaller zone_id. The
-// caller holds z.mu.
+// target returns the zone of the zone name, or nil. It is the zone whose
+// display_name is the name; else a group named for it ("Home Audio + 2");
+// else the zone with an output of the name, because a group takes the
+// name of one of its outputs and changes when outputs join it. Among
+// zones that match the same way, it is the zone with the smaller zone_id.
+// The caller holds z.mu.
 func (z *Zone) target() *zone {
-	var t *zone
-	for _, zn := range z.zones {
-		if zn.DisplayName == z.zoneName && (t == nil || zn.ZoneID < t.ZoneID) {
-			t = zn
+	for _, match := range []func(*zone) bool{
+		func(zn *zone) bool { return zn.DisplayName == z.zoneName },
+		func(zn *zone) bool { return strings.HasPrefix(zn.DisplayName, z.zoneName+" + ") },
+		func(zn *zone) bool {
+			for _, o := range zn.Outputs {
+				if o.DisplayName == z.zoneName {
+					return true
+				}
+			}
+			return false
+		},
+	} {
+		var t *zone
+		for _, zn := range z.zones {
+			if match(zn) && (t == nil || zn.ZoneID < t.ZoneID) {
+				t = zn
+			}
+		}
+		if t != nil {
+			return t
 		}
 	}
-	return t
+	return nil
 }
 
 // compute returns the state from the zones. The caller holds z.mu.

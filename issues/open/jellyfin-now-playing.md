@@ -38,7 +38,7 @@ Home Assistant and the Android TV Remote protocol give little now-playing data f
 
 ## Notes
 
-<Record progress, findings, and open questions here while the work continues.>
+2026-12-27: Moonfin is the Jellyfin client on the Shield (org.moonfin.androidtv), so the Sessions API covers it too: NowPlayingItem has the id for /Items/{id}/Images/Primary. Needs the URL of the Jellyfin server and an API key. Crunchyroll has no public API for this; it keeps the app tile as its picture.
 
 ## Resolution
 

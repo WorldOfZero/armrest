@@ -186,6 +186,7 @@ func TestKeyCode(t *testing.T) {
 		device.KeyHome:        3,
 		device.KeyMenu:        82,
 		device.KeyPlayPause:   85,
+		device.KeyCaptions:    175,
 		"KEYCODE_VOLUME_UP":   24,
 		"volume_down":         25,
 		"MEDIA_NEXT":          87,

@@ -95,8 +95,11 @@ type Zone struct {
 	id       string
 	addr     string // host:port of the Core
 	zoneName string
-	dir      string // the state directory
-	logf     func(format string, args ...any)
+	// loggedZones is the last list of zone names logged for a missing
+	// zone. Under mu.
+	loggedZones string
+	dir         string // the state directory
+	logf        func(format string, args ...any)
 	// waitLog is the time after which the Zone logs that the extension
 	// waits for approval. Zero is 5 seconds.
 	waitLog time.Duration
