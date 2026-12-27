@@ -48,7 +48,7 @@ func (d *Device) ID() string { return d.id }
 // Run watches the entities until ctx ends. The Client keeps the
 // connection, so Run only registers the callback.
 func (d *Device) Run(ctx context.Context, changed func()) {
-	for _, e := range []string{d.cfg.MediaPlayer, d.cfg.Remote} {
+	for _, e := range []string{d.cfg.MediaPlayer, d.cfg.Remote, d.cfg.NowPlayer} {
 		if e != "" {
 			d.c.Watch(e, changed)
 		}
@@ -95,6 +95,21 @@ func (d *Device) State() device.State {
 		muted, _ := a["is_volume_muted"].(bool)
 		s.Volume = &device.Volume{Level: int(lvl*100 + 0.5), Muted: muted}
 	}
+	s.Now = nowPlaying(e)
+	if d.cfg.NowPlayer != "" && s.Power == device.PowerOn {
+		if np, ok := d.c.Get(d.cfg.NowPlayer); ok {
+			s.Now = nowPlaying(np)
+			if app, _ := np.Attributes["app_name"].(string); app != "" {
+				s.App = app
+			}
+		}
+	}
+	return s
+}
+
+// nowPlaying reads what plays now from a media_player entity, or nil.
+func nowPlaying(e Entity) *device.NowPlaying {
+	a := e.Attributes
 	if title, _ := a["media_title"].(string); title != "" {
 		n := &device.NowPlaying{Title: title, Playing: e.State == "playing"}
 		for _, k := range []string{"media_artist", "media_series_title", "media_album_name"} {
@@ -108,12 +123,19 @@ func (d *Device) State() device.State {
 		if at, _ := a["media_position_updated_at"].(string); at != "" {
 			n.Since, _ = time.Parse(time.RFC3339Nano, at)
 		}
-		if pic, _ := a["entity_picture"].(string); strings.HasPrefix(pic, "/api/media_player_proxy/") {
+		// A picture behind Home Assistant goes through the art proxy of the
+		// server. A picture that is public on the internet, such as the
+		// thumbnail of a YouTube video on a Cast entity, the phone loads
+		// itself.
+		switch pic, _ := a["entity_picture"].(string); {
+		case strings.HasPrefix(pic, "/api/media_player_proxy/"):
 			n.Art = "/art/hass?p=" + url.QueryEscape(pic)
+		case strings.HasPrefix(pic, "https://"):
+			n.Art = pic
 		}
-		s.Now = n
+		return n
 	}
-	return s
+	return nil
 }
 
 // CanHold is false: the remote entities of Home Assistant send a key with

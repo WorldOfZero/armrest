@@ -45,9 +45,13 @@ type Device struct {
 	Kind string `yaml:"kind,omitempty"`
 
 	// For hass.
-	MediaPlayer string            `yaml:"media_player,omitempty"`
-	Remote      string            `yaml:"remote,omitempty"`
-	Keys        map[string]string `yaml:"keys,omitempty"`
+	MediaPlayer string `yaml:"media_player,omitempty"`
+	Remote      string `yaml:"remote,omitempty"`
+	// NowPlayer is a second media_player for what plays now, such as the
+	// Cast entity of an Android TV device, which has the title and the
+	// position that the Android TV Remote entity does not have.
+	NowPlayer string            `yaml:"now_player,omitempty"`
+	Keys      map[string]string `yaml:"keys,omitempty"`
 	// Inputs maps an input id of the setup to the source name of the device.
 	Inputs map[string]string `yaml:"inputs,omitempty"`
 

@@ -42,6 +42,8 @@ See [[deploy/README]]. The container joins the macvlan network of Roon with a fi
 
 2026-12-27: The stack is in the homelab repo (services/armrest, issue add-armrest-stack): LAN address 192.168.1.215, MAC 02:52:4f:4f:4e:04, tailnet node armrest with tag:media. The image workflow is .github/workflows/image.yml; the image built and ran the demo in Docker (17 MB). Waits for the repo WorldOfZero/armrest and the first push to main.
 
+2026-12-27: Read the entities of Home Assistant with the entities command. The Shield is media_player.leona_stream_2 and remote.leona_stream (Android TV Remote), with media_player.leona_stream (Cast) for what plays now: added the now_player option. The soundbar has only a Cast entity (ambeo-adapter). Home Assistant has no Xbox console entity and no projector. The Roon zone is Home Audio. The scene is scene.theatre. The setup in homelab has only the Shield, the soundbar volume, Roon and the scene. Tested against the real Home Assistant: the state of the Shield and what plays now are correct.
+
 ## Resolution
 
 <Complete this section when you close the issue.

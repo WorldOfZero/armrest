@@ -53,6 +53,12 @@ main { flex: 1; overflow: hidden; position: relative; }
 #p-pad { display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
 #target { font-size: 15px; color: var(--dim); }
 #target b { color: var(--fg); font-weight: 400; }
+.th { display: block; flex: none; width: 96px; height: 54px; background: #222 center/cover no-repeat; }
+.np { display: flex; gap: 12px; align-items: center; line-height: 1.3; cursor: pointer; }
+.np span { min-width: 0; overflow: hidden; }
+.np b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act.has .th { float: right; margin-top: 8px; }
+.act .h { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #surface { flex: 1; min-height: 200px; background: #111; position: relative; touch-action: none; overflow: hidden; }
 #surface::after { content: "swipe to move · tap to select"; position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 13px; color: #555; }
 /* Faint chevrons say that the area moves in four directions. */

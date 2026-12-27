@@ -57,6 +57,10 @@ func (f *fakeHA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			send(map[string]any{"id": id, "type": "result", "success": true, "result": []any{
 				map[string]any{"entity_id": "media_player.bar", "state": "on", "attributes": map[string]any{
 					"source": "HDMI 1", "volume_level": 0.32, "is_volume_muted": false}},
+				map[string]any{"entity_id": "media_player.box", "state": "on", "attributes": map[string]any{
+					"app_name": "com.google.android.youtube.tv"}},
+				map[string]any{"entity_id": "media_player.box_cast", "state": "playing", "attributes": map[string]any{
+					"app_name": "YouTube", "media_title": "A film", "media_artist": "A channel", "media_position": 60.0, "media_duration": 600.0, "entity_picture": "https://i.ytimg.com/vi/x/maxresdefault.jpg"}},
 			}})
 		case "call_service":
 			f.mu.Lock()
@@ -117,6 +121,27 @@ func TestDeviceStateAndCommands(t *testing.T) {
 	data := f.calls[0]["service_data"].(map[string]any)
 	if data["source"] != "HDMI 2" {
 		t.Errorf("source = %v", data["source"])
+	}
+}
+
+// TestNowPlayer reads what plays now from the second entity.
+func TestNowPlayer(t *testing.T) {
+	f := &fakeHA{push: make(chan map[string]any, 4)}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	c := NewClient(srv.URL, "tok", t.Logf)
+	d := NewDevice("shield", config.Device{MediaPlayer: "media_player.box", NowPlayer: "media_player.box_cast"}, c)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go d.Run(ctx, func() {})
+	go c.Run(ctx)
+	deadline := time.Now().Add(2 * time.Second)
+	for !d.State().Online && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	s := d.State()
+	if s.Now == nil || s.Now.Title != "A film" || s.Now.Subtitle != "A channel" || !s.Now.Playing || s.App != "YouTube" || s.Now.Art != "https://i.ytimg.com/vi/x/maxresdefault.jpg" {
+		t.Fatalf("state = %+v, now = %+v", s, s.Now)
 	}
 }
 

@@ -29,8 +29,8 @@ The UI has three requirements, in this order: speed, clarity, and the least numb
 
 | Page | What it has |
 |---|---|
-| **watch** | The activities as a list of large words: "shield", "xbox", "music", "off". Each has a grey line below, such as "jellyfin · youtube". The active one is in the accent color. One tap starts it. |
-| **pad** | A large touch area. A tap selects, a swipe moves one step, and a swipe that stays down repeats. Under it is one row: back, home, menu, type, and play-pause. "type" opens the phone keyboard, and the text goes to the device as you type. |
+| **watch** | The activities as a list of large words: "shield", "xbox", "music", "off". Each has a grey line below, such as "jellyfin · youtube". The active one is in the accent color, and its grey line shows what plays now, such as "youtube · the title", with the thumbnail at the right. One tap starts it. |
+| **pad** | At the top, what plays now on the device of the pad: the thumbnail, the title, and the app and the subtitle (for YouTube, the channel). A tap on it opens **now**. When nothing plays, the line names the device and its app. Below is a large touch area. A tap selects, a swipe moves one step, and a swipe that stays down repeats. Under it is one row: back, home, menu, type, and play-pause. "type" opens the phone keyboard, and the text goes to the device as you type. |
 | **now** | What plays now: the art, the title in large thin text, the subtitle, the position, and previous, play-pause, and next. |
 | **room** | The scenes as square tiles in the accent color (the tiles of Windows Phone 7). One tap turns a scene on. |
 

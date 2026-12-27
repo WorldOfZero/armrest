@@ -220,6 +220,8 @@
     });
   }
   [$("#p-watch"), $("#p-now"), $("#p-room"), prog].forEach(delegate);
+  // A click, not a pointerdown: a swipe that starts on the strip changes the page.
+  $("#target").addEventListener("click", (e) => { if (e.target.closest(".np")) go("now"); });
 
   // ---- Draw. ----
   function render() {
@@ -247,17 +249,25 @@
     prog.innerHTML = p;
 
     // watch
-    $("#p-watch").innerHTML = s.activities.map((a) =>
-      `<button class="act t${a.id === s.activity ? " on" : ""}" data-a="act:${a.id}"><span class="l">${esc(a.label)}</span><span class="h">${esc(a.hint || "")}</span></button>`
-    ).join("") + `<button class="act t off${s.activity === "off" ? " on" : ""}" data-a="act:off"><span class="l">off</span><span class="h">everything</span></button>`;
+    // The active activity shows what plays now in place of its hint.
+    const nw = s.now, live = nw && (nw.title || nw.app);
+    $("#p-watch").innerHTML = s.activities.map((a) => {
+      const on = a.id === s.activity, l = on && live;
+      const hint = l ? [nw.app, nw.title].filter(Boolean).join(" · ").toLowerCase() : a.hint || "";
+      return `<button class="act t${on ? " on" : ""}${l && nw.art ? " has" : ""}" data-a="act:${a.id}">${l && nw.art ? thumb(nw.art) : ""}<span class="l">${esc(a.label)}</span><span class="h">${esc(hint)}</span></button>`;
+    }).join("") + `<button class="act t off${s.activity === "off" ? " on" : ""}" data-a="act:off"><span class="l">off</span><span class="h">everything</span></button>`;
 
     // pad
     const pad = s.pad;
-    $("#target").innerHTML = pad ? `controls <b>${esc(pad.label)}</b>${pad.online ? "" : " · offline"}` : "nothing is on · start an activity on <b>watch</b>";
+    // What plays now on the device of the pad: a tap opens the now page.
+    if (pad && nw && nw.title && nw.device === pad.device) {
+      $("#target").innerHTML = `<div class="np">${nw.art ? thumb(nw.art) : ""}<span><b>${esc(nw.title)}</b>${esc([nw.app, nw.subtitle].filter(Boolean).join(" · ").toLowerCase())}</span></div>`;
+    } else {
+      $("#target").innerHTML = pad ? `controls <b>${esc(pad.label)}</b>${pad.online ? (nw && nw.app && nw.device === pad.device ? " · " + esc(nw.app.toLowerCase()) : "") : " · offline"}` : "nothing is on · start an activity on <b>watch</b>";
+    }
     $("#typebtn").classList.toggle("dis", !(pad && pad.text));
 
     // now
-    const nw = s.now;
     if (nw && nw.title) {
       const art = nw.art ? ` img" style="background-image:url('${esc(nw.art)}')` : "";
       $("#p-now").innerHTML =
@@ -287,6 +297,8 @@
     volGuess = null;
     drawVolume();
   }
+
+  function thumb(u) { return `<i class="th" style="background-image:url('${esc(u)}')"></i>`; }
 
   function word(st) {
     if (st.power === "warming") return "warming up";
