@@ -1,0 +1,7 @@
+.obsidian/
+.hephaestus/
+.DS_Store
+# A local deny list of private terms. Do not commit it.
+/.private-terms
+/bin/
+node_modules/
