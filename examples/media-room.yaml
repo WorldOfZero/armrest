@@ -13,11 +13,11 @@ devices:
     adapter: atvremote          # direct: Android TV Remote v2 (hass also works)
     address: shield.lan:6466
     apps:                       # the tiles of the apps page: an Android package, or a link
-    - { id: moonfin, label: moonfin, launch: org.moonfin.androidtv, color: "#a200ff" }
-    - { id: youtube, label: youtube, launch: com.google.android.youtube.tv, color: "#e51400" }
-    - { id: movie-night, label: movie night, launch: org.worldofzero.movienight.tv, color: "#00aba9" }
-    - { id: tailscale, label: tailscale, launch: com.tailscale.ipn, color: "#1ba1e2" }
-    - { id: crunchyroll, label: crunchyroll, launch: com.crunchyroll.crunchyroid, color: "#f09609" }
+    - { id: moonfin, label: moonfin, launch: org.moonfin.androidtv, color: "#a200ff", icon: moon }
+    - { id: youtube, label: youtube, launch: com.google.android.youtube.tv, color: "#e51400", icon: play }
+    - { id: movie-night, label: movie night, launch: org.worldofzero.movienight.tv, color: "#00aba9", icon: film }
+    - { id: tailscale, label: tailscale, launch: com.tailscale.ipn, color: "#1ba1e2", icon: network }
+    - { id: crunchyroll, label: crunchyroll, launch: com.crunchyroll.crunchyroid, color: "#f09609", icon: tv }
   xbox:
     label: xbox
     adapter: hass
@@ -42,6 +42,9 @@ devices:
     address: roon-core.lan:9330
     zone: Whole Home
 
+controls:                       # lights, switches and covers, outside the activities: a tap never turns the TV on or off
+  - { id: lights, label: lights, entity: light.living_room }
+  - { id: blinds, label: blinds, entity: cover.living_room_blinds }
 scenes:
   - { id: movie, label: movie, entity: scene.media_room_movie }
   - { id: bright, label: bright, entity: scene.media_room_bright }

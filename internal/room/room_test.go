@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/runewake2/armrest/internal/config"
+	"github.com/runewake2/armrest/internal/demo"
 	"github.com/runewake2/armrest/internal/device"
 	"github.com/runewake2/armrest/internal/fake"
 )
@@ -53,15 +54,17 @@ activities:
 type rig struct {
 	room *Room
 	devs map[string]*fake.Device
+	// scener is the scener of the room; withScener sets it.
+	scener device.Scener
 }
 
 func newRig(t *testing.T, opts ...func(*Room)) *rig {
 	t.Helper()
-	cfg, err := config.Parse([]byte(testConfig))
+	cfg, err := config.Parse([]byte(testConfig + rigExtra))
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := &rig{devs: map[string]*fake.Device{}}
+	g := &rig{devs: map[string]*fake.Device{}, scener: rigScener}
 	devs := map[string]device.Device{}
 	for id, d := range cfg.Devices {
 		f := fake.New(id, d.Kind)
@@ -69,7 +72,7 @@ func newRig(t *testing.T, opts ...func(*Room)) *rig {
 		g.devs[id] = f
 		devs[id] = f
 	}
-	g.room = New(cfg, devs, nil, t.Logf)
+	g.room = New(cfg, devs, g.scener, t.Logf)
 	for _, o := range opts {
 		o(g.room)
 	}
@@ -344,5 +347,60 @@ func TestLaunchUnknownApp(t *testing.T) {
 	g.room.Launch("shield", "nope", func(err error) { errc <- err })
 	if err := <-errc; err == nil {
 		t.Fatal("no error for an unknown app")
+	}
+}
+
+// rigScener and rigExtra are the scener and more setup of the next newRig.
+var (
+	rigScener device.Scener
+	rigExtra  string
+)
+
+// TestControlKeepsTheRoom: a tap on the lights or the blinds works them,
+// and never changes the activity or a device of the room.
+func TestControlKeepsTheRoom(t *testing.T) {
+	sc := demo.NewScener()
+	rigScener, rigExtra = sc, "controls:\n  - { id: lights, entity: light.living_room }\n  - { id: blinds, entity: cover.living_room_blinds }\n"
+	defer func() { rigScener, rigExtra = nil, "" }()
+	g := newRig(t)
+	if err := g.room.Start("shield"); err != nil {
+		t.Fatal(err)
+	}
+	g.waitIdle(t)
+	before := map[string]device.Power{}
+	for id, d := range g.devs {
+		before[id] = d.State().Power
+	}
+	for _, id := range []string{"lights", "blinds"} {
+		errc := make(chan error, 1)
+		g.room.Control(id, func(err error) { errc <- err })
+		if err := <-errc; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st := sc.Status("light.living_room"); st != "off" {
+		t.Errorf("lights = %q, want off after a tap on lights that were on", st)
+	}
+	if st := sc.Status("cover.living_room_blinds"); st != "closing" {
+		t.Errorf("blinds = %q, want closing after a tap on open blinds", st)
+	}
+	time.Sleep(50 * time.Millisecond)
+	s := g.room.State()
+	if s.Activity != "shield" {
+		t.Errorf("activity = %q after the controls, want shield", s.Activity)
+	}
+	for id, d := range g.devs {
+		if d.State().Power != before[id] {
+			t.Errorf("%s: power %s after the controls, was %s", id, d.State().Power, before[id])
+		}
+	}
+	var lights Control
+	for _, c := range s.Controls {
+		if c.ID == "lights" {
+			lights = c
+		}
+	}
+	if lights.State != "off" || lights.Kind != "light" || lights.Icon != "bulb" {
+		t.Errorf("lights in the state = %+v", lights)
 	}
 }

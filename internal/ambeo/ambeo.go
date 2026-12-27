@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -81,7 +82,7 @@ func New(id, address string, inputs map[string]string, logf func(string, ...any)
 	return &Device{
 		id: id, base: "http://" + address + "/api", inputs: inputs, logf: logf,
 		client: &http.Client{Timeout: 3 * time.Second},
-		poll:   &http.Client{Timeout: 40 * time.Second},
+		poll:   &http.Client{Timeout: 35 * time.Second},
 	}
 }
 
@@ -208,6 +209,13 @@ func (d *Device) follow(ctx context.Context) error {
 			ItemValue map[string]json.RawMessage `json:"itemValue"`
 		}
 		err := d.get(ctx, d.poll, "event/pollQueue?queueId="+url.QueryEscape(queue)+"&timeout=30000", &events)
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() && ctx.Err() == nil {
+			// The soundbar holds a poll until a change, sometimes longer
+			// than its timeout: no change is not an error. Poll again on
+			// the same queue, as pyambeo does.
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("event poll: %w", err)
 		}

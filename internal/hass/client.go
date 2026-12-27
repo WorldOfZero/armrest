@@ -303,6 +303,55 @@ func (c *Client) call(ctx context.Context, msg map[string]any) (json.RawMessage,
 	}
 }
 
+// Fire calls a service and returns when the call is on the wire, without
+// a wait for the result: Home Assistant handles the messages of one
+// WebSocket in order, so keys keep their order, and the next key need not
+// wait for a round trip. A failed result is logged.
+func (c *Client) Fire(ctx context.Context, domain, service, entity string, data map[string]any) error {
+	if data == nil {
+		data = map[string]any{}
+	}
+	c.mu.Lock()
+	conn := c.conn
+	if conn == nil {
+		c.mu.Unlock()
+		return errors.New("hass: not connected")
+	}
+	c.nextID++
+	id := c.nextID
+	ch := make(chan result, 1)
+	c.pending[id] = ch
+	c.mu.Unlock()
+	msg := map[string]any{
+		"id": id, "type": "call_service", "domain": domain, "service": service,
+		"service_data": data, "target": map[string]any{"entity_id": entity},
+	}
+	if err := writeJSON(ctx, conn, msg); err != nil {
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+		return err
+	}
+	go func() {
+		select {
+		case r := <-ch:
+			if !r.Success {
+				msg := "command failed"
+				if r.Error != nil {
+					msg = r.Error.Code + ": " + r.Error.Message
+				}
+				c.logf("hass: %s.%s %s: %s", domain, service, entity, msg)
+			}
+		case <-time.After(10 * time.Second):
+			c.mu.Lock()
+			delete(c.pending, id)
+			c.mu.Unlock()
+			c.logf("hass: %s.%s %s: no result in 10 s", domain, service, entity)
+		}
+	}()
+	return nil
+}
+
 // Service calls a service on an entity, such as media_player.volume_up.
 func (c *Client) Service(ctx context.Context, domain, service, entity string, data map[string]any) error {
 	if data == nil {
@@ -318,6 +367,31 @@ func (c *Client) Service(ctx context.Context, domain, service, entity string, da
 // Scene turns on a scene entity.
 func (c *Client) Scene(ctx context.Context, entity string) error {
 	return c.Service(ctx, "scene", "turn_on", entity, nil)
+}
+
+// Switch works a control: on or off for a light or a switch, open, close
+// or stop for a cover.
+func (c *Client) Switch(ctx context.Context, entity, action string) error {
+	domain, _, _ := strings.Cut(entity, ".")
+	service := map[string]string{"on": "turn_on", "off": "turn_off", "open": "open_cover", "close": "close_cover", "stop": "stop_cover"}[action]
+	if service == "" {
+		return fmt.Errorf("no action %q", action)
+	}
+	return c.Service(ctx, domain, service, entity, nil)
+}
+
+// Status is the observed state of a control, such as on, off, open,
+// closed, opening or closing. It is empty when Home Assistant does not
+// know it or is not connected.
+func (c *Client) Status(entity string) string {
+	if !c.Online() {
+		return ""
+	}
+	e, ok := c.Get(entity)
+	if !ok || e.State == "unavailable" || e.State == "unknown" {
+		return ""
+	}
+	return e.State
 }
 
 // Picture fetches a picture of an entity, such as the art of a media
@@ -394,7 +468,9 @@ func List(ctx context.Context, base, token string) ([]Listed, error) {
 	var out []Listed
 	for _, s := range states {
 		domain, _, _ := strings.Cut(s.EntityID, ".")
-		if domain != "media_player" && domain != "remote" && domain != "scene" {
+		switch domain {
+		case "media_player", "remote", "scene", "light", "cover", "switch":
+		default:
 			continue
 		}
 		l := Listed{ID: s.EntityID, State: s.State}

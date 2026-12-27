@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,8 +53,10 @@ type Room struct {
 	devs   map[string]device.Device
 	order  []string // device ids, sorted by label
 	scener device.Scener
-	logf   func(string, ...any)
-	now    func() time.Time
+	// switcher works the controls; it is the scener when the scener can.
+	switcher device.Switcher
+	logf     func(string, ...any)
+	now      func() time.Time
 
 	// handGrace and watchEvery are handGrace and watchEvery; tests make them short.
 	handGrace, watchEvery time.Duration
@@ -88,6 +91,12 @@ func New(cfg *config.Config, devs map[string]device.Device, scener device.Scener
 	sort.Slice(r.order, func(i, j int) bool {
 		return cfg.Devices[r.order[i]].Label < cfg.Devices[r.order[j]].Label
 	})
+	if sw, ok := scener.(device.Switcher); ok {
+		r.switcher = sw
+		for _, x := range cfg.Controls {
+			sw.Watch(x.Entity, r.changed)
+		}
+	}
 	return r
 }
 
@@ -222,9 +231,17 @@ func (r *Room) State() State {
 	for _, s := range r.cfg.Scenes {
 		st.Scenes = append(st.Scenes, Scene{ID: s.ID, Label: s.Label})
 	}
+	for _, x := range r.cfg.Controls {
+		c := Control{ID: x.ID, Label: x.Label, Icon: x.Icon}
+		c.Kind, _, _ = strings.Cut(x.Entity, ".")
+		if r.switcher != nil {
+			c.State = r.switcher.Status(x.Entity)
+		}
+		st.Controls = append(st.Controls, c)
+	}
 	for _, id := range r.order {
 		for _, a := range r.cfg.Devices[id].Apps {
-			st.Apps = append(st.Apps, App{Device: id, ID: a.ID, Label: a.Label, Color: a.Color})
+			st.Apps = append(st.Apps, App{Device: id, ID: a.ID, Label: a.Label, Color: a.Color, Icon: a.Icon})
 		}
 	}
 	if active == "" && !running {

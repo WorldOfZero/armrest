@@ -36,6 +36,7 @@ import (
 	"github.com/runewake2/armrest/internal/room"
 	"github.com/runewake2/armrest/internal/roon"
 	"github.com/runewake2/armrest/internal/server"
+	"github.com/runewake2/armrest/internal/split"
 	"github.com/runewake2/armrest/internal/tlscert"
 	"github.com/runewake2/armrest/internal/web"
 )
@@ -67,7 +68,7 @@ func main() {
 	var r *room.Room
 	if *demoMode {
 		cfg, devs, _ := demo.Room()
-		r = room.New(cfg, devs, demo.Scener{}, log.Printf)
+		r = room.New(cfg, devs, demo.NewScener(), log.Printf)
 		art["demo"] = demo.Art
 	} else {
 		if *cfgPath == "" {
@@ -96,7 +97,13 @@ func main() {
 			case "hass":
 				devs[id] = hass.NewDevice(id, d, hc)
 			case "atvremote":
-				devs[id] = atvremote.New(id, d.Address, filepath.Join(*stateDir, id), log.Printf)
+				sh := atvremote.New(id, d.Address, filepath.Join(*stateDir, id), log.Printf)
+				devs[id] = sh
+				if d.NowPlayer != "" && hc != nil {
+					// Keys on the LAN; what plays now from Home Assistant.
+					now := hass.NewDevice(id, config.Device{Kind: d.Kind, MediaPlayer: d.NowPlayer, NowPlayer: d.NowPlayer}, hc)
+					devs[id] = split.New(sh, now)
+				}
 			case "roon":
 				z := roon.New(id, d.Address, d.Zone, filepath.Join(*stateDir, id), log.Printf)
 				devs[id] = z

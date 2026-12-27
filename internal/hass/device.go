@@ -191,7 +191,7 @@ func (d *Device) Key(ctx context.Context, k device.Key, p device.Press) error {
 		name = keyPresets[d.cfg.Kind][k]
 	}
 	if name == "" && k == device.KeyPlayPause && d.cfg.MediaPlayer != "" {
-		return d.c.Service(ctx, "media_player", "media_play_pause", d.cfg.MediaPlayer, nil)
+		return d.c.Fire(ctx, "media_player", "media_play_pause", d.cfg.MediaPlayer, nil)
 	}
 	if name == "" {
 		name = string(k)
@@ -199,7 +199,10 @@ func (d *Device) Key(ctx context.Context, k device.Key, p device.Press) error {
 	if d.cfg.Remote == "" {
 		return fmt.Errorf("%s: no remote entity", d.id)
 	}
-	return d.c.Service(ctx, "remote", "send_command", d.cfg.Remote, map[string]any{"command": name})
+	// delay_secs 0: the Android TV Remote integration sleeps delay_secs
+	// (0.4 s when not given) after each key before the call ends, and the
+	// command queue waits for the end, so each key held up the next one.
+	return d.c.Fire(ctx, "remote", "send_command", d.cfg.Remote, map[string]any{"command": name, "delay_secs": 0})
 }
 
 // SetPower turns the device on or off. It is not a toggle.
@@ -229,7 +232,7 @@ func (d *Device) VolumeStep(ctx context.Context, up bool) error {
 	if up {
 		svc = "volume_up"
 	}
-	return d.c.Service(ctx, "media_player", svc, d.cfg.MediaPlayer, nil)
+	return d.c.Fire(ctx, "media_player", svc, d.cfg.MediaPlayer, nil)
 }
 
 // SetMute mutes or unmutes.

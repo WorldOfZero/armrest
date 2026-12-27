@@ -18,13 +18,14 @@ type State struct {
 	Progress []Step `json:"progress,omitempty"`
 	// Match tells that the observed state of the room matches the active
 	// activity. When false, the phone offers "fix".
-	Match   bool        `json:"match"`
-	Devices []DevInfo   `json:"devices"`
-	Pad     *PadInfo    `json:"pad,omitempty"`
-	Volume  *VolumeInfo `json:"volume,omitempty"`
-	Now     *NowInfo    `json:"now,omitempty"`
-	Scenes  []Scene     `json:"scenes,omitempty"`
-	Apps    []App       `json:"apps,omitempty"`
+	Match    bool        `json:"match"`
+	Devices  []DevInfo   `json:"devices"`
+	Pad      *PadInfo    `json:"pad,omitempty"`
+	Volume   *VolumeInfo `json:"volume,omitempty"`
+	Now      *NowInfo    `json:"now,omitempty"`
+	Scenes   []Scene     `json:"scenes,omitempty"`
+	Apps     []App       `json:"apps,omitempty"`
+	Controls []Control   `json:"controls,omitempty"`
 }
 
 // Activity is one entry of the watch page.
@@ -90,10 +91,21 @@ type Scene struct {
 	Label string `json:"label"`
 }
 
+// Control is a tile of a light, a switch or a cover. State is observed:
+// on, off, open, closed, opening or closing, or empty when not known.
+type Control struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Kind  string `json:"kind"` // light, switch or cover
+	Icon  string `json:"icon"`
+	State string `json:"state,omitempty"`
+}
+
 // App is an app tile of a device.
 type App struct {
 	Device string `json:"device"`
 	ID     string `json:"id"`
 	Label  string `json:"label"`
 	Color  string `json:"color,omitempty"`
+	Icon   string `json:"icon,omitempty"`
 }

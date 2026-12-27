@@ -92,8 +92,10 @@ func TestDeviceStateAndCommands(t *testing.T) {
 			if s := d.State(); cond(s) {
 				return s
 			}
+			// Poll too: the client can connect before d.Run watches it.
 			select {
 			case <-changed:
+			case <-time.After(10 * time.Millisecond):
 			case <-deadline:
 				t.Fatalf("state never matched: %+v", d.State())
 			}
@@ -113,6 +115,7 @@ func TestDeviceStateAndCommands(t *testing.T) {
 	if err := d.VolumeStep(ctx, true); err != nil {
 		t.Fatal(err)
 	}
+	f.waitCalls(t, 2)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.calls) != 2 || f.calls[0]["service"] != "select_source" || f.calls[1]["service"] != "volume_up" {
@@ -178,4 +181,50 @@ func TestArtURL(t *testing.T) {
 			t.Errorf("artURL(%v) = %q, want %q", c.attrs, got, c.want)
 		}
 	}
+}
+
+// TestKeyHasNoDelay: a key goes with delay_secs 0, or Home Assistant waits
+// 0.4 s after it before the call ends, and the next key waits too.
+func TestKeyHasNoDelay(t *testing.T) {
+	f := &fakeHA{push: make(chan map[string]any, 4)}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	c := NewClient(srv.URL, "tok", t.Logf)
+	d := NewDevice("shield", config.Device{Kind: "tv-box", Remote: "remote.shield"}, c)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+	deadline := time.Now().Add(2 * time.Second)
+	for !c.Online() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := d.Key(ctx, device.KeyUp, device.Tap); err != nil {
+		t.Fatal(err)
+	}
+	f.waitCalls(t, 1)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.calls) != 1 || f.calls[0]["service"] != "send_command" {
+		t.Fatalf("calls = %v", f.calls)
+	}
+	if v, ok := f.calls[0]["service_data"].(map[string]any)["delay_secs"]; !ok || v != float64(0) {
+		t.Errorf("delay_secs = %v, want 0", v)
+	}
+}
+
+// waitCalls waits until the fake has n calls: a fired call does not wait
+// for the fake to read it.
+func (f *fakeHA) waitCalls(t *testing.T, n int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		f.mu.Lock()
+		got := len(f.calls)
+		f.mu.Unlock()
+		if got >= n {
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("fewer than %d calls", n)
 }

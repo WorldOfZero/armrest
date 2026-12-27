@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/runewake2/armrest/internal/config"
@@ -52,11 +53,68 @@ func Room() (*config.Config, map[string]device.Device, map[string]*fake.Device) 
 	return cfg, devs, fakes
 }
 
-// Scener turns on demo scenes. It does nothing.
-type Scener struct{}
+// Scener turns on demo scenes, which do nothing, and works demo controls:
+// a light turns on at once, and a cover moves for a second.
+type Scener struct {
+	mu    sync.Mutex
+	state map[string]string
+	watch map[string][]func()
+}
+
+// NewScener returns a demo scener with the lights on and the blinds open.
+func NewScener() *Scener {
+	return &Scener{state: map[string]string{}, watch: map[string][]func(){}}
+}
 
 // Scene does nothing.
-func (Scener) Scene(ctx context.Context, id string) error { return nil }
+func (*Scener) Scene(ctx context.Context, id string) error { return nil }
+
+// Switch works a demo control.
+func (s *Scener) Switch(ctx context.Context, entity, action string) error {
+	switch action {
+	case "on", "off":
+		s.set(entity, action)
+	case "open", "close":
+		moving := map[string]string{"open": "opening", "close": "closing"}[action]
+		end := map[string]string{"open": "open", "close": "closed"}[action]
+		s.set(entity, moving)
+		time.AfterFunc(time.Second, func() { s.set(entity, end) })
+	default:
+		return fmt.Errorf("no action %q", action)
+	}
+	return nil
+}
+
+// Status is the state of a demo control: on for a light and open for a
+// cover until a change.
+func (s *Scener) Status(entity string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if st, ok := s.state[entity]; ok {
+		return st
+	}
+	if strings.HasPrefix(entity, "cover.") {
+		return "open"
+	}
+	return "on"
+}
+
+// Watch calls f after each change of the entity.
+func (s *Scener) Watch(entity string, f func()) {
+	s.mu.Lock()
+	s.watch[entity] = append(s.watch[entity], f)
+	s.mu.Unlock()
+}
+
+func (s *Scener) set(entity, st string) {
+	s.mu.Lock()
+	s.state[entity] = st
+	fs := append([]func(){}, s.watch[entity]...)
+	s.mu.Unlock()
+	for _, f := range fs {
+		f()
+	}
+}
 
 // Art draws a flat, made-up cover in the Metro style for a name.
 func Art(ctx context.Context, name string) (string, []byte, error) {

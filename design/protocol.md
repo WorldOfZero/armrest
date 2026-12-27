@@ -14,6 +14,7 @@ Each command has a number `n`, which the phone counts up. The server answers eac
 | `txt` | `d`, `v` the whole text of the field | Text into the focused field. |
 | `vol` | `a` `up`, `down`, or `mute` | Volume of the volume device of the activity. |
 | `media` | `a` `play-pause`, `next`, `previous` | Playback of the now-playing device of the activity. |
+| `ctl` | `id` the control | Work the control by its observed state: a light or a switch that is on turns off, else on; a cover that is open or opening closes, else opens. It never changes the activity. |
 | `app` | `d` the device, `id` the app | Open the app of the device. When the active activity does not use the device, start the activity that does first. |
 | `seek` | `pos`: the position in seconds | Move what plays on the now-playing device of the activity to the position. |
 | `act` | `id` | Starts an activity. `off` is an activity. |

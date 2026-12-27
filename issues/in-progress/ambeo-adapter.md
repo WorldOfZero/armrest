@@ -45,4 +45,6 @@ A direct adapter is faster than the integration ([[0001-hybrid-server]]) and nee
 
 2026-12-27: Built internal/ambeo from the API that pyambeo 0.7.0 uses (espresso = the Max): getData/setData on /api, and the event queue (event/modifyQueue, event/pollQueue), so the state comes without polling. Volume is player:volume (0 to 100, the display shows half: the remote shows the display level, one step = 2). Power is powermanager:target; standby and wake are espresso:appRequestedStandby and espresso:appRequestedOnline. The input is espresso:audioInputID (hdmi1 = 0). Tested only against a fake soundbar. The HDMI inputs of the Shield and the Xbox are not known yet.
 
+2026-12-27: First run on the real soundbar (0.1.1): the read and the event queue worked, but a poll that ended with the client timeout marked the soundbar offline every 40 s. A timeout of a poll is no change, as in pyambeo: poll again on the same queue (0.1.2).
+
 ## Resolution

@@ -169,3 +169,15 @@ type Seeker interface {
 type Scener interface {
 	Scene(ctx context.Context, id string) error
 }
+
+// Switcher works the controls of the room, such as lights and blinds,
+// outside the activities.
+type Switcher interface {
+	// Switch does an action: on, off, open, close or stop.
+	Switch(ctx context.Context, entity, action string) error
+	// Status is the observed state of the entity: on, off, open, closed,
+	// opening or closing. Empty is not known.
+	Status(entity string) string
+	// Watch calls f after each change of the entity.
+	Watch(entity string, f func())
+}

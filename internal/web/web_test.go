@@ -3,6 +3,8 @@ package web
 import (
 	"strings"
 	"testing"
+
+	"github.com/runewake2/armrest/internal/config"
 )
 
 // TestSizeBudget keeps the page small, so it loads in milliseconds
@@ -21,6 +23,19 @@ func TestPageIsInlined(t *testing.T) {
 	for _, s := range []string{"{{CSS}}", "{{JS}}", "{{VERSION}}", "<link rel=\"stylesheet\"", "<script src="} {
 		if strings.Contains(p, s) {
 			t.Errorf("the page has %q: everything must be inline", s)
+		}
+	}
+}
+
+// TestAppIcons: the web app draws every icon that the setup allows.
+func TestAppIcons(t *testing.T) {
+	b, err := static.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range config.Icons {
+		if !strings.Contains(string(b), "    "+name+": '<") {
+			t.Errorf("app.js has no glyph %q", name)
 		}
 	}
 }

@@ -22,7 +22,7 @@ func demoServer(t *testing.T) (*httptest.Server, map[string]interface{ Keys() []
 	for _, f := range fakes {
 		f.Delay, f.Warm = time.Millisecond, 10*time.Millisecond
 	}
-	r := room.New(cfg, devs, demo.Scener{}, t.Logf)
+	r := room.New(cfg, devs, demo.NewScener(), t.Logf)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go r.Run(ctx)

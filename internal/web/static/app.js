@@ -8,6 +8,22 @@
   // has apps.
   const ALL_PAGES = ["watch", "pad", "apps", "now", "room"];
   let PAGES = ALL_PAGES.slice();
+  // The glyphs of the app tiles: white outlines, as the tiles of Windows
+  // Phone 7. The names are config.Icons.
+  const ICON_APPS = {
+    moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+    play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>',
+    film: '<path d="M3 10h18v10H3zM3 10l1.6-5.6 16-.4L21 10M8.5 4.3 7 10M13.5 4.2 12 10M18.5 4.1 17 10"/>',
+    network: '<circle cx="12" cy="5.5" r="2.5"/><circle cx="5.5" cy="18" r="2.5"/><circle cx="18.5" cy="18" r="2.5"/><path d="M10.9 7.7 6.6 15.8M13.1 7.7l4.3 8.1M8 18h8"/>',
+    tv: '<path d="M3 7h18v12H3zM8 3l4 4 4-4M7 22h10"/>',
+    music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.5 3.5 14.5 0 18M12 3c-3.5 3.5-3.5 14.5 0 18"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    game: '<path d="M6 8h12a4 4 0 0 1 3.9 4.8l-1 4.4a2.5 2.5 0 0 1-4.4 1L15 16H9l-1.5 2.2a2.5 2.5 0 0 1-4.4-1l-1-4.4A4 4 0 0 1 6 8zM7 11v3M5.5 12.5h3M15.5 12h.01M18 13.5h.01"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
+    blinds: '<path d="M3 3h18M5 3v12M19 3v12M5 7h14M5 11h14M5 15h14M12 15v4"/><circle cx="12" cy="20.5" r="1.5"/>',
+    book: '<path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 21a2 2 0 0 1 2-2h14v2"/>',
+  };
   const ICON = {
     prev: '<svg viewBox="0 0 24 24"><path d="M19 5v14l-9-7zM6 5v14"/></svg>',
     next: '<svg viewBox="0 0 24 24"><path d="M5 5v14l9-7zM18 5v14"/></svg>',
@@ -34,10 +50,33 @@
   let ws = window.AR_WS, n = 0, open = false, retry = 100;
   const queue = []; // commands sent before the WebSocket opened
   const pending = new Map(); // n -> element to flash on ack
+  // A phone that slept can keep a WebSocket that looks open but is dead:
+  // a press on it waits for TCP to give up, seconds later. lastRx is the
+  // time of the last message from the server; a send after a silence asks
+  // the server at once, and with no answer in PROBE ms the app dials again
+  // and sends the presses that got no answer on the new connection.
+  const PROBE = 300;
+  let lastRx = Date.now(), probe = null;
+  const unsure = [];
+  function heard() { lastRx = Date.now(); unsure.length = 0; clearTimeout(probe); probe = null; }
+  function check() {
+    if (!open || probe) return;
+    try { ws.send('{"t":"ping"}'); } catch (e) {}
+    probe = setTimeout(() => { probe = null; if (Date.now() - lastRx > PROBE) redial(); }, PROBE);
+  }
+  function redial() {
+    const old = ws;
+    old.onopen = old.onclose = old.onmessage = null;
+    try { old.close(); } catch (e) {}
+    open = false; app.classList.add("stale"); conn();
+    const now = Date.now();
+    for (const m of unsure.splice(0)) queue.push({ m, at: now });
+    ws = new WebSocket(old.url); connect();
+  }
 
   function connect() {
     ws.onopen = () => {
-      open = true; retry = 100;
+      open = true; retry = 100; heard();
       const now = Date.now();
       for (const q of queue.splice(0)) {
         if (now - q.at < 1000) ws.send(q.m); else toast("not sent: no connection");
@@ -45,6 +84,7 @@
       conn();
     };
     ws.onmessage = (ev) => {
+      heard();
       const m = JSON.parse(ev.data);
       if (m.t === "state") {
         state = m.s;
@@ -76,15 +116,25 @@
     o.n = ++n;
     const m = JSON.stringify(o);
     if (el) pending.set(o.n, el);
-    if (open) ws.send(m); else { queue.push({ m, at: Date.now() }); if (queue.length > 20) queue.shift(); }
+    if (open) {
+      ws.send(m);
+      if (Date.now() - lastRx > 1000) { unsure.push(m); check(); }
+    } else { queue.push({ m, at: Date.now() }); if (queue.length > 20) queue.shift(); }
   }
 
   // Keep the Wi-Fi radio awake while the app is visible, so the first
   // press after a pause does not wait for it ([[clients#Instant presses]]).
-  setInterval(() => { if (open && !document.hidden) ws.send('{"t":"ping"}'); }, 400);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) { retry = 100; reconnect(); }
-  });
+  // A ping that gets no answer for 2.5 s means a dead connection.
+  setInterval(() => {
+    if (!open || document.hidden) return;
+    if (Date.now() - lastRx > 2500) { redial(); return; }
+    ws.send('{"t":"ping"}');
+  }, 400);
+  // On a return to the app, test the connection at once, before a press.
+  const wake = () => { if (document.hidden) return; retry = 100; if (ws.readyState <= 1) check(); else reconnect(); };
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("pageshow", wake);
+  window.addEventListener("online", wake);
 
   // ---- Press: act on pointerdown, tilt in the same frame. ----
   function press(el, fn, opts = {}) {
@@ -151,7 +201,7 @@
   // ---- The pad: tap selects, a swipe moves at once and holds. ----
   const surface = $("#surface"), dot = $("#dot");
   let g = null; // the gesture
-  const STEP = 28;
+  const STEP = 18;
   surface.addEventListener("pointerdown", (e) => {
     touched = true;
     surface.setPointerCapture(e.pointerId);
@@ -188,7 +238,10 @@
   surface.addEventListener("pointercancel", endGesture);
   function flash() { dot.classList.add("step"); setTimeout(() => dot.classList.remove("step"), 90); }
 
-  document.querySelectorAll("[data-k]").forEach((b) => press(b, () => send({ t: "k", k: b.dataset.k, p: "tap" }, b)));
+  document.querySelectorAll("[data-k]").forEach((b) => press(b, () => {
+    send({ t: "k", k: b.dataset.k, p: "tap" }, b);
+    if (b.dataset.k === "play-pause") guessPlay();
+  }));
 
   // ---- Type: the phone keyboard types on the screen. ----
   const text = $("#text");
@@ -201,6 +254,39 @@
   function hideText() { text.classList.remove("on"); }
 
   // ---- Volume, on every page. A hold repeats. ----
+  // Physical keys: a D-pad, a keyboard or a remote on the phone. Arrows
+  // hold as a swipe does, Enter selects, Escape goes back.
+  const ARROWS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+  const held = {};
+  document.addEventListener("keydown", (e) => {
+    if (e.target === text) return;
+    const k = ARROWS[e.key];
+    if (k) {
+      e.preventDefault();
+      if (held[k]) return;
+      touched = true;
+      send({ t: "k", k, p: "down" });
+      held[k] = setInterval(() => send({ t: "k", k, p: "hold" }), 250);
+      flash(); vibrate(8);
+      return;
+    }
+    if (e.repeat) return;
+    const tap = { Enter: "select", " ": "select", Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back", ContextMenu: "menu", Home: "home" }[e.key];
+    if (tap) { e.preventDefault(); touched = true; send({ t: "k", k: tap, p: "tap" }); flash(); return; }
+    const vol = { AudioVolumeUp: "up", AudioVolumeDown: "down", AudioVolumeMute: "mute" }[e.key];
+    if (vol) { e.preventDefault(); send({ t: "vol", a: vol }); return; }
+    if (e.key === "MediaPlayPause") { e.preventDefault(); send({ t: "media", a: "play-pause" }); guessPlay(); }
+  });
+  document.addEventListener("keyup", (e) => {
+    const k = ARROWS[e.key];
+    if (!k || !held[k]) return;
+    clearInterval(held[k]); delete held[k];
+    send({ t: "k", k, p: "up" });
+  });
+  window.addEventListener("blur", () => {
+    for (const k in held) { clearInterval(held[k]); delete held[k]; send({ t: "k", k, p: "up" }); }
+  });
+
   let volGuess = null;
   document.querySelectorAll("[data-v]").forEach((b) => press(b, () => {
     const a = b.dataset.v;
@@ -226,8 +312,9 @@
         const a = state && state.activities.find((x) => x.id === id);
         if (id !== "off") go(a && a.kind === "listen" ? "now" : "pad");
         if (state) { state.activity = id; starting = a ? a.label : id; render(); }
-      } else if (t === "media") send({ t: "media", a: id }, el);
+      } else if (t === "media") { send({ t: "media", a: id }, el); if (id === "play-pause") guessPlay(); }
       else if (t === "scene") send({ t: "scene", id }, el);
+      else if (t === "ctl") { send({ t: "ctl", id }, el); guessCtl(id); }
       else if (t === "fix") send({ t: "fix" }, el);
       else if (t === "go") go(id);
       else if (t === "app") {
@@ -242,9 +329,51 @@
   $("#target").addEventListener("click", (e) => { if (e.target.closest(".np")) go("now"); });
 
   // ---- Draw. ----
+  // Guesses show a press on the screen at once, before the device reports
+  // it: play-pause flips the icon, a control tile flips. A guess looks
+  // assumed (faded) until the observed state agrees, or for 3 s at most.
+  const guess = { play: null, ctl: {} };
+  function applyGuesses(s) {
+    const now = Date.now();
+    const nw = s.now;
+    if (nw && guess.play) {
+      const obs = "_obs" in nw ? nw._obs : (nw._obs = nw.playing);
+      if (obs === guess.play.v || now > guess.play.until) { guess.play = null; nw.playing = obs; nw.assumed = false; }
+      else { nw.playing = guess.play.v; nw.assumed = true; }
+    }
+    for (const c of s.controls || []) {
+      const g = guess.ctl[c.id];
+      if (!g) continue;
+      const obs = "_obs" in c ? c._obs : (c._obs = c.state);
+      if (obs === g.v || (g.v === "closing" && obs === "closed") || (g.v === "opening" && obs === "open") || now > g.until) { delete guess.ctl[c.id]; c.state = obs; c.assumed = false; }
+      else { c.state = g.v; c.assumed = true; }
+    }
+  }
+  function guessPlay() {
+    const nw = state && state.now;
+    if (!nw || !(nw.title || nw.app)) return;
+    let pos = nw.position || 0;
+    if (nw.playing && nw.since) pos += (Date.now() - Date.parse(nw.since)) / 1000;
+    if (!("_obs" in nw)) nw._obs = nw.playing;
+    guess.play = { v: !nw.playing, until: Date.now() + 3000 };
+    nw.position = pos; nw.since = new Date().toISOString();
+    render();
+  }
+  function guessCtl(id) {
+    const c = ((state && state.controls) || []).find((x) => x.id === id);
+    if (!c) return;
+    const lit = c.state === "on" || c.state === "open" || c.state === "opening";
+    const v = c.kind === "cover" ? (lit ? "closing" : "opening") : (c.state === "on" ? "off" : "on");
+    if (!("_obs" in c)) c._obs = c.state;
+    guess.ctl[id] = { v, until: Date.now() + 3000 };
+    render();
+  }
+  setInterval(() => { if (guess.play || Object.keys(guess.ctl).length) render(); }, 500);
+
   function render() {
     const s = state;
     if (!s) { $("#p-watch").innerHTML = '<p class="empty">connecting to the room</p>'; return; }
+    applyGuesses(s);
     $("#title").textContent = "armrest · " + s.label;
     if (s.accent) document.documentElement.style.setProperty("--accent", s.accent);
 
@@ -272,14 +401,15 @@
     $("#p-watch").innerHTML = s.activities.map((a) => {
       const on = a.id === s.activity, l = on && live;
       const hint = l ? [nw.app, nw.title].filter(Boolean).join(" · ").toLowerCase() : a.hint || "";
-      return `<button class="act t${on ? " on" : ""}${l && nw.art ? " has" : ""}" data-a="act:${a.id}">${l && nw.art ? thumb(nw.art) : ""}<span class="l">${esc(a.label)}</span><span class="h">${esc(hint)}</span></button>`;
+      const th = l ? thumbOf(nw) : "";
+      return `<button class="act t${on ? " on" : ""}${th ? " has" : ""}" data-a="act:${a.id}">${th}<span class="l">${esc(a.label)}</span><span class="h">${esc(hint)}</span></button>`;
     }).join("") + `<button class="act t off${s.activity === "off" ? " on" : ""}" data-a="act:off"><span class="l">off</span><span class="h">everything</span></button>`;
 
     // pad
     const pad = s.pad;
     // What plays now on the device of the pad: a tap opens the now page.
     if (pad && nw && nw.title && nw.device === pad.device) {
-      $("#target").innerHTML = `<div class="np">${nw.art ? thumb(nw.art) : ""}<span><b>${esc(nw.title)}</b>${esc([nw.app, nw.subtitle].filter(Boolean).join(" · ").toLowerCase())}</span></div>`;
+      $("#target").innerHTML = `<div class="np">${thumbOf(nw)}<span><b>${esc(nw.title)}</b>${esc([nw.app, nw.subtitle].filter(Boolean).join(" · ").toLowerCase())}</span></div>`;
     } else {
       $("#target").innerHTML = pad ? `controls <b>${esc(pad.label)}</b>${pad.online ? (nw && nw.app && nw.device === pad.device ? " · " + esc(nw.app.toLowerCase()) : "") : " · offline"}` : "nothing is on · start an activity on <b>watch</b>";
     }
@@ -289,14 +419,17 @@
     if (seekPos !== null) {
       // nothing
     } else if (nw && nw.title) {
-      const art = nw.art ? ` img" style="background-image:url('${esc(nw.art)}')` : "";
+      const tile = appTile(nw);
+      const art = nw.art ? ` img" style="background-image:url('${esc(nw.art)}')` :
+        tile && tile.color ? `" style="background:${esc(tile.color)}` : "";
+      const face = !nw.art && tile && ICON_APPS[tile.icon] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[tile.icon]}</svg>` : esc((nw.title[0] || "").toLowerCase());
       $("#p-now").innerHTML =
-        `<div id="art" class="${s.kind === "watch" ? "wide" : ""}${art}">${esc((nw.title[0] || "").toLowerCase())}</div>` +
+        `<div id="art" class="${s.kind === "watch" ? "wide" : ""}${art}">${face}</div>` +
         `<div id="napp">${esc(nw.app ? nw.label + " · " + nw.app : nw.label)}</div>` +
         `<div id="ntitle">${esc(nw.title)}</div><div id="nsub">${esc(nw.subtitle || "")}</div>` +
         `<div id="bar"><i></i></div><div id="times"><span id="tpos"></span><span>${fmt(nw.duration)}</span></div>` +
         `<div class="row"><button class="ib t" data-a="media:previous"><i>${ICON.prev}</i></button>` +
-        `<button class="ib big t" data-a="media:play-pause"><i>${nw.playing ? ICON.pause : ICON.play}</i></button>` +
+        `<button class="ib big t${nw.assumed ? " as" : ""}" data-a="media:play-pause"><i>${nw.playing ? ICON.pause : ICON.play}</i></button>` +
         `<button class="ib t" data-a="media:next"><i>${ICON.next}</i></button></div>`;
       tick();
     } else if (nw && nw.app) {
@@ -314,11 +447,19 @@
       go(PAGES.includes(page) ? page : "watch", true);
     }
     $("#p-apps").innerHTML = apps.length ? `<div class="tiles">${apps.map((a) =>
-      `<button class="tile app t" data-a="app:${esc(a.device)}/${esc(a.id)}"${a.color ? ` style="background:${esc(a.color)}"` : ""}><span class="ic">${esc((a.label[0] || "").toLowerCase())}</span>${esc(a.label)}</button>`
+      `<button class="tile app t" data-a="app:${esc(a.device)}/${esc(a.id)}"${a.color ? ` style="background:${esc(a.color)}"` : ""}>${ICON_APPS[a.icon] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[a.icon]}</svg>` : `<span class="ic">${esc((a.label[0] || "").toLowerCase())}</span>`}${esc(a.label)}</button>`
     ).join("")}</div>` : "";
 
     // room
-    const tiles = (s.scenes || []).map((x) => `<button class="tile t" data-a="scene:${x.id}">${esc(x.label)}</button>`).join("");
+    // Controls first: a lit tile is on or open, a dark one off or closed.
+    // The word under the name is the state Home Assistant reports.
+    const ctls = (s.controls || []).map((x) => {
+      const lit = x.state === "on" || x.state === "open" || x.state === "opening";
+      return `<button class="tile ctl t${lit ? " lit" : ""}${x.state ? "" : " unk"}${x.assumed ? " as" : ""}" data-a="ctl:${esc(x.id)}">` +
+        `${ICON_APPS[x.icon] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[x.icon]}</svg>` : ""}` +
+        `<span>${esc(x.label)}<small>${esc(x.state || "unknown")}</small></span></button>`;
+    }).join("");
+    const tiles = ctls + (s.scenes || []).map((x) => `<button class="tile t" data-a="scene:${x.id}">${esc(x.label)}</button>`).join("");
     $("#p-room").innerHTML = (tiles ? `<div class="tiles">${tiles}</div>` : "") + "<h2>devices</h2>" + s.devices.map((d) => {
       const st = d.state;
       let v = !st.online ? '<span class="bad">offline</span>' : !st.observed ? `<span class="as">${esc(st.power || "unknown")}, assumed</span>` :
@@ -331,6 +472,21 @@
   }
 
   function thumb(u) { return `<i class="th" style="background-image:url('${esc(u)}')"></i>`; }
+  // appTile is the app tile of what plays now, by its label: the room
+  // gives the label of the tile in place of a package name, and Cast gives
+  // names such as "YouTube".
+  function appTile(nw) {
+    const app = (nw && nw.app || "").toLowerCase();
+    return app && (state.apps || []).find((a) => a.device === nw.device && a.label.toLowerCase() === app);
+  }
+  // thumbOf is the thumbnail of what plays now: its picture, or else the
+  // color and the glyph of its app tile, or nothing.
+  function thumbOf(nw) {
+    if (nw.art) return thumb(nw.art);
+    const t = appTile(nw);
+    if (!t) return "";
+    return `<i class="th tile-th"${t.color ? ` style="background:${esc(t.color)}"` : ""}>${ICON_APPS[t.icon] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[t.icon]}</svg>` : ""}</i>`;
+  }
 
   function word(st) {
     if (st.power === "warming") return "warming up";

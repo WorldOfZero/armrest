@@ -217,6 +217,8 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			s.Room.Scene(m.ID, done)
 		case "seek":
 			s.Room.Seek(m.Pos, done)
+		case "ctl":
+			s.Room.Control(m.ID, done)
 		case "app":
 			s.Room.Launch(m.D, m.ID, done)
 		default:

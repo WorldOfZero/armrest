@@ -19,6 +19,8 @@ type fakeBar struct {
 	values map[string]map[string]any
 	events chan map[string]any
 	sets   []string
+	hang   bool // a poll waits until the client gives up
+	polls  int
 }
 
 func newFakeBar() *fakeBar {
@@ -46,6 +48,14 @@ func (f *fakeBar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/event/pollQueue":
 		if q.Get("queueId") != "{queue-1}" {
 			http.Error(w, "no queue", 404)
+			return
+		}
+		f.mu.Lock()
+		f.polls++
+		hang := f.hang
+		f.mu.Unlock()
+		if hang {
+			<-r.Context().Done()
 			return
 		}
 		select {
@@ -79,11 +89,14 @@ func (f *fakeBar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func run(t *testing.T, f *fakeBar) *Device {
+func run(t *testing.T, f *fakeBar, opts ...func(*Device)) *Device {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	d := New("soundbar", strings.TrimPrefix(srv.URL, "http://"), map[string]string{"shield": "hdmi1", "xbox": "HDMI 2"}, t.Logf)
+	for _, o := range opts {
+		o(d)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go d.Run(ctx, func() {})
@@ -146,6 +159,24 @@ func TestCommands(t *testing.T) {
 	}
 	if strings.Join(f.sets, "\n") != strings.Join(want, "\n") {
 		t.Errorf("sets =\n%s\nwant\n%s", strings.Join(f.sets, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestSlowPollStaysOnline: a poll that ends with a client timeout is no
+// change, not an error, so the soundbar stays online.
+func TestSlowPollStaysOnline(t *testing.T) {
+	f := newFakeBar()
+	f.hang = true
+	d := run(t, f, func(d *Device) { d.poll.Timeout = 50 * time.Millisecond })
+	time.Sleep(300 * time.Millisecond)
+	if s := d.State(); !s.Online || !s.Observed {
+		t.Fatalf("state = %+v after slow polls, want online", s)
+	}
+	f.mu.Lock()
+	polls := f.polls
+	f.mu.Unlock()
+	if polls < 2 {
+		t.Errorf("polls = %d, want the poll repeated", polls)
 	}
 }
 

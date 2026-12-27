@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/runewake2/armrest/internal/device"
@@ -260,6 +261,39 @@ func (r *Room) Seek(seconds float64, done func(error)) {
 		}
 		return fmt.Errorf("%s cannot seek", r.label(act.Now))
 	}, done)
+}
+
+// Control works a control by its observed state: it turns a light or a
+// switch off when it is on, and on when it is not; it closes a cover that
+// is open or opening, and opens it when it is not. A control is outside
+// the activities: it never changes the activity or a device of the room.
+func (r *Room) Control(id string, done func(error)) {
+	if r.switcher == nil {
+		done(fmt.Errorf("no controls"))
+		return
+	}
+	for _, x := range r.cfg.Controls {
+		if x.ID != id {
+			continue
+		}
+		st := r.switcher.Status(x.Entity)
+		action := "on"
+		switch domain, _, _ := strings.Cut(x.Entity, "."); {
+		case domain == "cover" && (st == "open" || st == "opening"):
+			action = "close"
+		case domain == "cover":
+			action = "open"
+		case st == "on":
+			action = "off"
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+			defer cancel()
+			done(r.switcher.Switch(ctx, x.Entity, action))
+		}()
+		return
+	}
+	done(fmt.Errorf("no control %q", id))
 }
 
 // Scene turns on a scene.

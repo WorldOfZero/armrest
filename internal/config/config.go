@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ type Config struct {
 	Hass       *Hass             `yaml:"hass,omitempty"`
 	Devices    map[string]Device `yaml:"devices"`
 	Scenes     []Scene           `yaml:"scenes,omitempty"`
+	Controls   []Control         `yaml:"controls,omitempty"`
 	Activities []Activity        `yaml:"activities"`
 	// Accent is the accent color of the UI, such as "#ff0097".
 	Accent string `yaml:"accent,omitempty"`
@@ -50,7 +52,9 @@ type Device struct {
 	Remote      string `yaml:"remote,omitempty"`
 	// NowPlayer is a second media_player for what plays now, such as the
 	// Cast entity of an Android TV device, which has the title and the
-	// position that the Android TV Remote entity does not have.
+	// position that the Android TV Remote entity does not have. An
+	// atvremote device can have one too: keys go on the LAN, and what plays
+	// now comes from Home Assistant.
 	NowPlayer string            `yaml:"now_player,omitempty"`
 	Keys      map[string]string `yaml:"keys,omitempty"`
 	// Inputs maps an input id of the setup to the source name of the device.
@@ -76,6 +80,21 @@ type Scene struct {
 	Entity string `yaml:"entity"`
 }
 
+// Control is a light, a switch or a cover (such as blinds) in Home
+// Assistant. A tap on its tile turns it on or off, or opens or closes it.
+// It is not part of an activity: it never changes a device of the room.
+type Control struct {
+	ID     string `yaml:"id"`
+	Label  string `yaml:"label"`
+	Entity string `yaml:"entity"`
+	// Icon is one of Icons. Empty is bulb for a light or a switch and
+	// blinds for a cover.
+	Icon string `yaml:"icon,omitempty"`
+}
+
+// ControlDomains are the Home Assistant domains of a control.
+var ControlDomains = []string{"light", "switch", "cover"}
+
 // App is an app tile: a tap opens the app on its device.
 type App struct {
 	ID    string `yaml:"id"`
@@ -86,7 +105,14 @@ type App struct {
 	// Color is the color of the tile, such as "#1ba1e2". Empty is the
 	// accent color.
 	Color string `yaml:"color,omitempty"`
+	// Icon is a white outline glyph in the middle of the tile, one of
+	// Icons. Empty shows the initial of the label.
+	Icon string `yaml:"icon,omitempty"`
 }
+
+// Icons are the names of the glyphs of the app tiles. The web app draws
+// them (ICON_APPS in app.js).
+var Icons = []string{"moon", "play", "film", "network", "tv", "music", "globe", "star", "game", "book", "bulb", "blinds"}
 
 // Activity is a target state of the room ([[activities]]).
 type Activity struct {
@@ -180,6 +206,9 @@ func (c *Config) check() error {
 	needHass, allFake := false, true
 	for id, d := range c.Devices {
 		allFake = allFake && d.Adapter == "fake"
+		if d.NowPlayer != "" {
+			needHass = true
+		}
 		switch d.Adapter {
 		case "hass":
 			needHass = true
@@ -206,6 +235,9 @@ func (c *Config) check() error {
 				bad("device %s: two apps with id %q", id, a.ID)
 			}
 			seen[a.ID] = true
+			if a.Icon != "" && !slices.Contains(Icons, a.Icon) {
+				bad("device %s: app %s: icon must be one of %s", id, a.ID, strings.Join(Icons, ", "))
+			}
 			if a.Color != "" && !isColor(a.Color) {
 				bad("device %s: app %s: color must be #rrggbb", id, a.ID)
 			}
@@ -219,11 +251,36 @@ func (c *Config) check() error {
 		}
 	}
 	// Scenes are in Home Assistant, except in a room of fake devices.
-	if len(c.Scenes) > 0 && !allFake {
+	if (len(c.Scenes) > 0 || len(c.Controls) > 0) && !allFake {
 		needHass = true
 	}
 	if needHass && (c.Hass == nil || c.Hass.URL == "") {
-		bad("hass.url is needed by a device or a scene")
+		bad("hass.url is needed by a device, a scene or a control")
+	}
+	ctl := map[string]bool{}
+	for i, x := range c.Controls {
+		if x.ID == "" || x.Entity == "" {
+			bad("control %d needs id and entity", i+1)
+		}
+		if ctl[x.ID] {
+			bad("two controls with id %q", x.ID)
+		}
+		ctl[x.ID] = true
+		domain, _, _ := strings.Cut(x.Entity, ".")
+		if !slices.Contains(ControlDomains, domain) {
+			bad("control %s: entity must be a %s", x.ID, strings.Join(ControlDomains, ", a "))
+		}
+		if x.Icon == "" {
+			c.Controls[i].Icon = "bulb"
+			if domain == "cover" {
+				c.Controls[i].Icon = "blinds"
+			}
+		} else if !slices.Contains(Icons, x.Icon) {
+			bad("control %s: icon must be one of %s", x.ID, strings.Join(Icons, ", "))
+		}
+		if x.Label == "" {
+			c.Controls[i].Label = x.ID
+		}
 	}
 	seen := map[string]bool{OffID: true}
 	for _, a := range c.Activities {

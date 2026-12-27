@@ -31,9 +31,9 @@ The UI has three requirements, in this order: speed, clarity, and the least numb
 |---|---|
 | **watch** | The activities as a list of large words: "shield", "xbox", "music", "off". Each has a grey line below, such as "jellyfin · youtube". The active one is in the accent color, and its grey line shows what plays now, such as "youtube · the title", with the thumbnail at the right. One tap starts it. |
 | **pad** | At the top, what plays now on the device of the pad: the thumbnail, the title, and the app and the subtitle (for YouTube, the channel). A tap on it opens **now**. When nothing plays, the line names the device and its app. Below is a large touch area. A tap selects, a swipe moves one step, and a swipe that stays down repeats. Under it is one row: back, home, menu, type, and play-pause. "type" opens the phone keyboard, and the text goes to the device as you type. |
-| **apps** | The apps of a device as the tiles of Windows Phone 7: a square of one color each, a large thin initial, and the name at the bottom left. One tap opens the app and shows **pad**. When the room is off, the tap first starts the activity of the device. The page shows only when a device has apps (`apps` in the setup). |
+| **apps** | The apps of a device as the tiles of Windows Phone 7: a square of one color each, a white outline glyph in the middle (`icon` in the setup, or else a large thin initial), and the name at the bottom left. The glyphs are generic, not the logos of the apps. One tap opens the app and shows **pad**. When the room is off, the tap first starts the activity of the device. The page shows only when a device has apps (`apps` in the setup). |
 | **now** | What plays now: the art, the title in large thin text, the subtitle, the position, and previous, play-pause, and next. The position bar seeks: a finger on the bar shows a dot and the new time, and the seek goes when the finger lifts. The bar keeps the new position at once. |
-| **room** | The scenes as square tiles in the accent color (the tiles of Windows Phone 7). One tap turns a scene on. |
+| **room** | First the controls (`controls` in the setup: lights, switches and covers such as blinds), then the scenes, as square tiles (the tiles of Windows Phone 7). A control tile is in the accent color when it is on or open, and dark when it is off or closed, with the state that Home Assistant reports under its name. One tap turns a light on or off, or opens or closes the blinds. A control is outside the activities: it never turns the TV or another device on or off. One tap turns a scene on. |
 
 When an activity starts, a progress line shows at the top of every page, one word for each device: "soundbar ✓  projector warming  shield ✓". When the room does not match the activity, the line says so and has **fix**.
 
@@ -66,6 +66,7 @@ From the moment the app is open. The goal is one tap for the common actions.
 | Change from the Shield to the Xbox | 2 (swipe right on the headers, tap "xbox") |
 | Turn everything off | 2 (swipe to watch, tap "off") |
 | Turn on a scene | 2 (swipe right from watch, or tap "room", then the tile) |
+| Lights on or off, blinds open or closed | 2 (as a scene) |
 
 A swipe works anywhere but the pad area, the text field, and the volume. On the pad page, the headers take the swipe. The pages form a ring, so the page before "watch" is "room". A swipe to the left, or a tap on a header, always moves forward, also from "room" to "watch".
 
@@ -75,5 +76,8 @@ See [[clients#Speed targets]]. In the UI this means:
 
 - Plain JavaScript, no framework, and one file. The server inlines it into the page.
 - A control reacts on `pointerdown` in the same frame.
+- A press that changes a state shows the change in the same frame as a guess: play-pause flips its icon, and a control tile flips. A guess looks assumed (faded) until the observed state agrees, and it ends after 3 s when the state never agrees.
+- A swipe on the pad becomes a key after 18 px.
+- Keys through Home Assistant go out without a wait for the result of the key before them (`Fire`), and with `delay_secs` 0.
 - A page change shows only the new page, and slides it in with `transform`. Nothing changes the layout during a slide.
 - Images (art) load after the text, and their size is fixed, so nothing moves when they arrive.
