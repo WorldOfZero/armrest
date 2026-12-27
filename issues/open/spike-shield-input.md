@@ -44,7 +44,7 @@ The phone as a Bluetooth keyboard (a native Android app).
 
 ## Notes
 
-<Record progress, findings, and open questions here while the work continues.>
+2026-12-27: The adapter is written (internal/atvremote) and tested against a fake device only. To check on the Shield: SetText sends the whole field with an IME batch edit, but androidtvremote2 treats it as an insert at the cursor, so the text may double; the cursor counts UTF-16 units; WAKEUP and SLEEP key codes for power; the end of text-field focus.
 
 ## Resolution
 

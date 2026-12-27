@@ -1,0 +1,76 @@
+# UI
+
+Status: Draft. Issue: [[first-slice]].
+
+The UI has three requirements, in this order: speed, clarity, and the least number of taps for each action. The style follows the Zune and Windows Phone 7 (Metro) style: text is the interface, with no chrome, no shadows, and no gradients. That style is also fast to draw. It needs no images and no fonts to load, and one flat color fill is cheap.
+
+## Rules of the style
+
+- **Black background, white text, one accent color.** Black saves power on OLED phones, and it does not light up a dark room. The accent shows what you can act on and what is active. The accent is magenta (`#ff0097`, a Windows Phone 7 accent).
+- **Typography is the structure.** Headers are large, thin, and lowercase ("now", "pad", "watch", "room"). The header of the next page shows partly at the right edge of the screen, so you can see that there is more (the pivot of Windows Phone 7).
+- **Flat, square, full-width targets.** No borders on lists. A row is at least 64 px high. Transport buttons are outlined circles, as in the app bar of Windows Phone 7.
+- **Motion is short and has a purpose.** A pivot slides in 150 ms. A pressed control tilts and dims for one frame at finger down (the "tilt" effect of Metro), so you see the press at once. There is no other animation.
+- **Text says the state.** "projector warming up" is clearer than an icon. An assumed state is in grey italic, and an observed state is in white.
+
+## Layout
+
+```
+ ARMREST · MEDIA ROOM               ← small caps, grey
+ pad  now  watch  ro                ← pivot headers, the current one white
+ ┌──────────────────────────────┐
+ │                              │
+ │     the page                 │
+ │                              │
+ └──────────────────────────────┘
+  –        32        +             ← volume, on every page
+```
+
+## Pages
+
+| Page | What it has |
+|---|---|
+| **watch** | The activities as a list of large words: "shield", "xbox", "music", "off". Each has a grey line below, such as "jellyfin · youtube". The active one is in the accent color. One tap starts it. |
+| **pad** | A large touch area. A tap selects, a swipe moves one step, and a swipe that stays down repeats. Under it is one row: back, home, menu, type, and play-pause. "type" opens the phone keyboard, and the text goes to the device as you type. |
+| **now** | What plays now: the art, the title in large thin text, the subtitle, the position, and previous, play-pause, and next. |
+| **room** | The scenes as square tiles in the accent color (the tiles of Windows Phone 7). One tap turns a scene on. |
+
+When an activity starts, a progress line shows at the top of every page, one word for each device: "soundbar ✓  projector warming  shield ✓". When the room does not match the activity, the line says so and has **fix**.
+
+## Where the app opens
+
+The app opens on the page that the person most likely needs, so the first action often takes one tap:
+
+| The room | The app opens on |
+|---|---|
+| Off | watch |
+| A watch activity (Shield, Xbox) | pad |
+| A listen activity | now |
+| Used in the last 2 minutes | the last page |
+
+## Taps for each action
+
+From the moment the app is open. The goal is one tap for the common actions.
+
+| Action | Taps |
+|---|---|
+| Start watching the Shield (room off) | 1 |
+| A D-pad press (Shield or Xbox active) | 1 |
+| Play or pause | 1 |
+| A volume step, or mute (tap the number) | 1 |
+| Type a search on the Shield | 1, then type |
+| Play or pause the music (listen active) | 1 |
+| Fix the room after a change by hand | 1 |
+| Change from the Shield to the Xbox | 2 (swipe right on the headers, tap "xbox") |
+| Turn everything off | 2 (swipe to watch, tap "off") |
+| Turn on a scene | 2 (swipe right from watch, or tap "room", then the tile) |
+
+A swipe works anywhere but the pad area, the text field, and the volume. On the pad page, the headers take the swipe. The pages form a ring, so the page before "watch" is "room".
+
+## Speed
+
+See [[clients#Speed targets]]. In the UI this means:
+
+- Plain JavaScript, no framework, and one file. The server inlines it into the page.
+- A control reacts on `pointerdown` in the same frame.
+- A page change moves one layer with `transform`. Nothing changes the layout during a slide.
+- Images (art) load after the text, and their size is fixed, so nothing moves when they arrive.

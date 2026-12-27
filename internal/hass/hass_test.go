@@ -1,0 +1,139 @@
+package hass
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/runewake2/armrest/internal/config"
+	"github.com/runewake2/armrest/internal/device"
+)
+
+// fakeHA is a Home Assistant WebSocket API with one soundbar.
+type fakeHA struct {
+	mu    sync.Mutex
+	calls []map[string]any
+	push  chan map[string]any
+}
+
+func (f *fakeHA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	c, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer c.CloseNow()
+	ctx := r.Context()
+	send := func(v any) { b, _ := json.Marshal(v); c.Write(ctx, websocket.MessageText, b) }
+	send(map[string]any{"type": "auth_required"})
+	var m map[string]any
+	read := func() bool {
+		_, b, err := c.Read(ctx)
+		if err != nil {
+			return false
+		}
+		m = nil
+		json.Unmarshal(b, &m)
+		return true
+	}
+	if !read() || m["access_token"] != "tok" {
+		send(map[string]any{"type": "auth_invalid"})
+		return
+	}
+	send(map[string]any{"type": "auth_ok"})
+	go func() {
+		for ev := range f.push {
+			send(map[string]any{"type": "event", "event": map[string]any{"data": ev}})
+		}
+	}()
+	for read() {
+		id := m["id"]
+		switch m["type"] {
+		case "get_states":
+			send(map[string]any{"id": id, "type": "result", "success": true, "result": []any{
+				map[string]any{"entity_id": "media_player.bar", "state": "on", "attributes": map[string]any{
+					"source": "HDMI 1", "volume_level": 0.32, "is_volume_muted": false}},
+			}})
+		case "call_service":
+			f.mu.Lock()
+			f.calls = append(f.calls, m)
+			f.mu.Unlock()
+			send(map[string]any{"id": id, "type": "result", "success": true})
+		default:
+			send(map[string]any{"id": id, "type": "result", "success": true})
+		}
+	}
+}
+
+func TestDeviceStateAndCommands(t *testing.T) {
+	f := &fakeHA{push: make(chan map[string]any, 4)}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	c := NewClient(srv.URL, "tok", t.Logf)
+	d := NewDevice("soundbar", config.Device{MediaPlayer: "media_player.bar", Inputs: map[string]string{"shield": "HDMI 1", "xbox": "HDMI 2"}}, c)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	changed := make(chan struct{}, 16)
+	go d.Run(ctx, func() { changed <- struct{}{} })
+	go c.Run(ctx)
+
+	waitFor := func(cond func(device.State) bool) device.State {
+		t.Helper()
+		deadline := time.After(2 * time.Second)
+		for {
+			if s := d.State(); cond(s) {
+				return s
+			}
+			select {
+			case <-changed:
+			case <-deadline:
+				t.Fatalf("state never matched: %+v", d.State())
+			}
+		}
+	}
+	s := waitFor(func(s device.State) bool { return s.Online })
+	if s.Power != device.PowerOn || s.Input != "shield" || s.Volume.Level != 32 || !s.Observed {
+		t.Errorf("state = %+v", s)
+	}
+
+	f.push <- map[string]any{"entity_id": "media_player.bar", "new_state": map[string]any{"state": "on", "attributes": map[string]any{"source": "HDMI 2"}}}
+	waitFor(func(s device.State) bool { return s.Input == "xbox" })
+
+	if err := d.SetInput(ctx, "xbox"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.VolumeStep(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.calls) != 2 || f.calls[0]["service"] != "select_source" || f.calls[1]["service"] != "volume_up" {
+		t.Fatalf("calls = %v", f.calls)
+	}
+	data := f.calls[0]["service_data"].(map[string]any)
+	if data["source"] != "HDMI 2" {
+		t.Errorf("source = %v", data["source"])
+	}
+}
+
+func TestKeyPresets(t *testing.T) {
+	if keyPresets["tv-box"][device.KeySelect] != "DPAD_CENTER" || keyPresets["console"][device.KeyBack] != "B" {
+		t.Fatal("key presets changed")
+	}
+}
+
+func TestOfflineFailsFast(t *testing.T) {
+	c := NewClient("http://127.0.0.1:1", "tok", t.Logf)
+	d := NewDevice("x", config.Device{MediaPlayer: "media_player.x"}, c)
+	start := time.Now()
+	if err := d.VolumeStep(context.Background(), true); err == nil {
+		t.Fatal("no error while offline")
+	}
+	if time.Since(start) > 50*time.Millisecond {
+		t.Error("an offline command waited")
+	}
+}

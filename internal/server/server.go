@@ -1,0 +1,224 @@
+// Package server serves the web app and the WebSocket of the phones
+// ([[protocol]]).
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/runewake2/armrest/internal/device"
+	"github.com/runewake2/armrest/internal/room"
+	"github.com/runewake2/armrest/internal/web"
+)
+
+// stateEvery is the shortest time between two state messages to a phone.
+const stateEvery = 50 * time.Millisecond
+
+// ArtFunc returns an image for the rest of an art path.
+type ArtFunc func(ctx context.Context, rest string) (contentType string, data []byte, err error)
+
+// Server is the HTTP server of Armrest.
+type Server struct {
+	Room    *room.Room
+	App     *web.App
+	Version string
+	// Art serves /art/<name>/<rest>, by name, such as "roon".
+	Art  map[string]ArtFunc
+	Logf func(string, ...any)
+}
+
+// Handler returns the HTTP handler.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.page)
+	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(s.App.SW)
+	})
+	for p, b := range s.App.Files {
+		ct := "image/svg+xml"
+		if strings.HasSuffix(p, ".webmanifest") {
+			ct = "application/manifest+json"
+		}
+		mux.HandleFunc("GET "+p, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", ct)
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Write(b)
+		})
+	}
+	mux.HandleFunc("GET /ws", s.ws)
+	mux.HandleFunc("GET /art/{name}/{rest...}", s.art)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
+	return mux
+}
+
+func (s *Server) page(w http.ResponseWriter, r *http.Request) {
+	etag := `"` + s.App.Version + `"`
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		h.Set("Content-Encoding", "gzip")
+		w.Write(s.App.PageGz)
+		return
+	}
+	w.Write(s.App.Page)
+}
+
+func (s *Server) art(w http.ResponseWriter, r *http.Request) {
+	f := s.Art[r.PathValue("name")]
+	if f == nil {
+		http.NotFound(w, r)
+		return
+	}
+	rest := r.PathValue("rest")
+	if q := r.URL.RawQuery; q != "" {
+		rest += "?" + q
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	ct, b, err := f(ctx, rest)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "max-age=86400")
+	w.Write(b)
+}
+
+// in is a message of a phone.
+type in struct {
+	T  string `json:"t"`
+	N  int    `json:"n"`
+	D  string `json:"d"`
+	K  string `json:"k"`
+	P  string `json:"p"`
+	V  string `json:"v"`
+	A  string `json:"a"`
+	ID string `json:"id"`
+}
+
+func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+	if err != nil {
+		return
+	}
+	defer c.CloseNow()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+
+	out := make(chan []byte, 64)
+	sendMsg := func(v any) {
+		b, _ := json.Marshal(v)
+		select {
+		case out <- b:
+		default: // a slow phone loses replies, never the server
+		}
+	}
+	changes, stop := s.Room.Subscribe()
+	defer stop()
+
+	// The writer: replies at once, the state at most every stateEvery.
+	go func() {
+		defer cancel()
+		var last []byte
+		writeState := func() error {
+			b, _ := json.Marshal(map[string]any{"t": "state", "s": s.Room.State()})
+			if bytes.Equal(b, last) {
+				return nil
+			}
+			last = b
+			return c.Write(ctx, websocket.MessageText, b)
+		}
+		hello, _ := json.Marshal(map[string]any{"t": "hello", "v": s.Version})
+		if c.Write(ctx, websocket.MessageText, hello) != nil || writeState() != nil {
+			return
+		}
+		var next time.Time
+		var timer <-chan time.Time
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case b := <-out:
+				if c.Write(ctx, websocket.MessageText, b) != nil {
+					return
+				}
+			case <-changes:
+				if wait := time.Until(next); wait > 0 {
+					if timer == nil {
+						timer = time.After(wait)
+					}
+					continue
+				}
+				next = time.Now().Add(stateEvery)
+				if writeState() != nil {
+					return
+				}
+			case <-timer:
+				timer = nil
+				next = time.Now().Add(stateEvery)
+				if writeState() != nil {
+					return
+				}
+			}
+		}
+	}()
+
+	for {
+		_, b, err := c.Read(ctx)
+		if err != nil {
+			return
+		}
+		var m in
+		if json.Unmarshal(b, &m) != nil {
+			continue
+		}
+		if m.T == "ping" {
+			sendMsg(map[string]any{"t": "pong"})
+			continue
+		}
+		n := m.N
+		done := func(err error) {
+			if err != nil {
+				sendMsg(map[string]any{"t": "err", "n": n, "m": err.Error()})
+			}
+		}
+		// The ack goes out before the device acts.
+		sendMsg(map[string]any{"t": "ack", "n": n})
+		switch m.T {
+		case "k":
+			s.Room.Key(m.D, device.Key(m.K), m.P, done)
+		case "txt":
+			s.Room.Text(m.D, m.V, done)
+		case "vol":
+			s.Room.Volume(m.A, done)
+		case "media":
+			s.Room.Media(device.Media(m.A), done)
+		case "act":
+			done(s.Room.Start(m.ID))
+		case "fix":
+			done(s.Room.Fix())
+		case "scene":
+			s.Room.Scene(m.ID, done)
+		default:
+			done(errUnknown(m.T))
+		}
+	}
+}
+
+type errUnknown string
+
+func (e errUnknown) Error() string { return "unknown message " + string(e) }

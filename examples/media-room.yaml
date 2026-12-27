@@ -1,0 +1,80 @@
+# The setup of the media room. Armrest reads it at start and when it changes.
+room:
+  id: media
+  label: media room
+
+hass:
+  url: http://homeassistant.local:8123
+  token_env: ARMREST_HASS_TOKEN
+
+devices:
+  shield:
+    label: shield
+    adapter: atvremote          # direct: Android TV Remote v2 (hass also works)
+    address: shield.lan:6466
+  xbox:
+    label: xbox
+    adapter: hass
+    media_player: media_player.xbox
+    remote: remote.xbox
+    kind: console               # Xbox key names
+  soundbar:
+    label: soundbar
+    adapter: hass
+    media_player: media_player.ambeo_soundbar_max
+    inputs:
+      shield: HDMI 1
+      xbox: HDMI 2
+  projector:
+    label: projector
+    adapter: hass
+    media_player: media_player.epson_eh_qs100b
+    power_timeout: 90s          # a laser warms up
+  music:
+    label: whole home
+    adapter: roon
+    address: roon-core.lan:9330
+    zone: Whole Home
+
+scenes:
+  - { id: movie, label: movie, entity: scene.media_room_movie }
+  - { id: bright, label: bright, entity: scene.media_room_bright }
+  - { id: dim, label: dim, entity: scene.media_room_dim }
+
+activities:
+  - id: shield
+    label: shield
+    hint: jellyfin · youtube · netflix
+    kind: watch
+    pad: shield
+    volume: soundbar
+    now: shield
+    scene: movie
+    target:
+      soundbar: { power: on, input: shield }
+      projector: { power: on, wait: 20s }   # CEC over eARC turns it on first
+      shield: { power: on }
+      xbox: { power: off }
+  - id: xbox
+    label: xbox
+    hint: games
+    kind: watch
+    pad: xbox
+    volume: soundbar
+    now: xbox
+    scene: dim
+    target:
+      soundbar: { power: on, input: xbox }
+      projector: { power: on, wait: 20s }
+      xbox: { power: on }
+      shield: { power: off }
+  - id: music
+    label: music
+    hint: roon · whole home
+    kind: listen
+    volume: music
+    now: music
+    target:
+      projector: { power: off }
+      shield: { power: off }
+      xbox: { power: off }

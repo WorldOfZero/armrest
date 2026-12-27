@@ -14,7 +14,7 @@ go install github.com/runewake2/sisyphus/cmd/sisyphus@latest
 ## The design log
 
 - **The vision**, [[vision]], says what Armrest must do and why. It is the source of truth.
-- **Design documents** in `design/`: [[architecture-options]], [[devices]], [[activities]], [[clients]].
+- **Design documents** in `design/`: [[architecture-options]], [[devices]], [[activities]], [[clients]], [[ui]], [[protocol]].
 - **Open questions** in [[design-questions]], each with an id and a proposed answer. A human closes a question with a reply such as "Q3 yes".
 - **Decision records** in `design/decisions/<component>/`.
 - **Issues** in `issues/`.
@@ -71,4 +71,4 @@ Updates #design-phase
 
 ## Checks
 
-`sh scripts/check.sh` is the one check of the repo. Until code exists, it runs only `sisyphus lint`.
+`sh scripts/check.sh` is the one check of the repo. It runs gofmt, `go vet`, `go test`, and `sisyphus lint`.

@@ -1,0 +1,109 @@
+/* Armrest. Metro style: black, white, one accent, type as the structure ([[ui]]). */
+:root {
+  --accent: #ff0097;
+  --bg: #000;
+  --fg: #fff;
+  --dim: #8a8a8a;
+  --faint: #2a2a2a;
+  --pad: 24px;
+  font-family: "Segoe UI", "Segoe WP", -apple-system, BlinkMacSystemFont, Roboto, "Open Sans", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; overscroll-behavior: none; }
+body { -webkit-user-select: none; user-select: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+#app { display: flex; flex-direction: column; height: 100%; padding-top: env(safe-area-inset-top); }
+#app.stale main, #app.stale #vol { opacity: .45; }
+
+/* Title and pivot headers. */
+header { padding: 14px var(--pad) 0; display: flex; justify-content: space-between; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg); font-weight: 600; }
+#conn { color: var(--accent); text-transform: lowercase; letter-spacing: 0; font-weight: 400; }
+nav { display: flex; gap: 22px; padding: 0 0 0 var(--pad); white-space: nowrap; overflow: hidden; font-size: 54px; font-weight: 300; line-height: 1.15; letter-spacing: -.02em; }
+nav b { font-weight: inherit; color: var(--faint); transition: color .15s; }
+nav b.on { color: var(--fg); }
+
+/* Progress of an activity, and the "fix" line. */
+#progress { min-height: 0; padding: 0 var(--pad); font-size: 15px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+#progress:not(:empty) { padding-top: 6px; padding-bottom: 4px; }
+#progress .done { color: var(--fg); }
+#progress .wait { color: var(--accent); }
+#progress .sent { color: var(--dim); font-style: italic; }
+#progress .fail { color: #ff3b30; }
+#progress button { color: var(--accent); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Pages slide as one layer. */
+main { flex: 1; overflow: hidden; position: relative; }
+#pages { display: flex; width: 400%; height: 100%; transition: transform .15s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
+#pages > section { width: 25%; height: 100%; overflow-y: auto; padding: 8px var(--pad) 12px; }
+
+/* The tilt of Metro: a pressed control reacts in the same frame. */
+.t { transition: transform .05s, opacity .05s; }
+.t.down { transform: scale(.96); opacity: .7; }
+
+/* watch: activities as large words. */
+.act { display: block; width: 100%; text-align: left; padding: 6px 0 12px; }
+.act .l { display: block; font-size: 40px; font-weight: 300; line-height: 1.1; letter-spacing: -.01em; }
+.act .h { display: block; font-size: 15px; color: var(--dim); margin-top: 2px; }
+.act.on .l { color: var(--accent); }
+.act.off .l { color: var(--dim); }
+
+/* pad: the touch area and the button row. */
+#p-pad { display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+#target { font-size: 15px; color: var(--dim); }
+#target b { color: var(--fg); font-weight: 400; }
+#surface { flex: 1; min-height: 200px; background: #111; position: relative; touch-action: none; overflow: hidden; }
+#surface::after { content: "swipe to move · tap to select"; position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 13px; color: #555; }
+/* Faint chevrons say that the area moves in four directions. */
+.cv { position: absolute; width: 14px; height: 14px; border: solid #3a3a3a; border-width: 2px 2px 0 0; }
+.cv.u { top: 18px; left: calc(50% - 7px); transform: rotate(-45deg); }
+.cv.r { right: 18px; top: calc(50% - 7px); transform: rotate(45deg); }
+.cv.d { bottom: 40px; left: calc(50% - 7px); transform: rotate(135deg); }
+.cv.l { left: 18px; top: calc(50% - 7px); transform: rotate(-135deg); }
+#dot { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; pointer-events: none; transition: opacity .1s; }
+#dot.on { opacity: 1; }
+#dot.step { background: var(--accent); }
+#text { display: none; width: 100%; font: inherit; font-size: 22px; background: var(--fg); color: #000; border: 0; padding: 10px 12px; border-radius: 0; outline: none; }
+#text.on { display: block; }
+.row { display: flex; justify-content: space-between; align-items: center; }
+.ib { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); min-width: 56px; }
+.ib i { width: 52px; height: 52px; border: 2px solid var(--fg); border-radius: 50%; display: grid; place-items: center; }
+.ib svg { width: 24px; height: 24px; fill: none; stroke: var(--fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ib.big i { width: 68px; height: 68px; }
+.ib.big svg { width: 30px; height: 30px; }
+.ib.dis { opacity: .3; }
+
+/* now: what plays now. */
+#art { width: 100%; max-width: 340px; aspect-ratio: 1; background: var(--accent) center / cover no-repeat; display: grid; place-items: end start; padding: 12px; font-size: 64px; font-weight: 300; line-height: 1; }
+#art.wide { aspect-ratio: 16 / 9; }
+#art.img { color: transparent; }
+#ntitle { font-size: 32px; font-weight: 300; line-height: 1.15; margin-top: 16px; }
+#nsub { font-size: 17px; color: var(--dim); margin-top: 4px; }
+#napp { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin-top: 14px; }
+#bar { height: 4px; background: var(--faint); margin-top: 14px; }
+#bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+#times { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); margin-top: 4px; }
+#p-now .row { justify-content: center; gap: 28px; margin-top: 16px; }
+.empty { font-size: 22px; font-weight: 300; color: var(--dim); line-height: 1.35; margin-top: 8px; }
+.empty b { color: var(--accent); font-weight: 300; }
+
+/* room: scenes as tiles, and the state of each device. */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { aspect-ratio: 1; background: var(--accent); text-align: left; padding: 10px 12px; display: flex; align-items: flex-end; font-size: 17px; }
+h2 { font-size: 22px; font-weight: 300; margin: 22px 0 6px; }
+.dev { display: flex; justify-content: space-between; padding: 7px 0; font-size: 17px; border-bottom: 1px solid #151515; }
+.dev span:last-child { color: var(--fg); }
+.dev .as { color: var(--dim); font-style: italic; }
+.dev .off { color: var(--dim); }
+.dev .bad { color: #ff3b30; }
+
+/* The volume, on every page. */
+#vol { display: flex; align-items: center; justify-content: space-between; padding: 6px var(--pad) calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #151515; }
+#vol button { height: 60px; min-width: 76px; font-size: 40px; font-weight: 300; line-height: 1; }
+#vlevel { flex: 1; font-size: 34px !important; }
+#vlevel small { display: block; font-size: 11px; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; margin-top: 2px; }
+#vlevel.muted { color: var(--accent); }
+
+#toast { position: fixed; left: var(--pad); right: var(--pad); bottom: calc(90px + env(safe-area-inset-bottom)); background: #ff3b30; color: #fff; padding: 10px 12px; font-size: 15px; transform: translateY(20px); opacity: 0; transition: .15s; pointer-events: none; }
+#toast.on { transform: none; opacity: 1; }

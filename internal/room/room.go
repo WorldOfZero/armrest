@@ -1,0 +1,284 @@
+// Package room keeps the state of the room, runs the commands of the
+// phones on the devices, and runs the activities ([[activities]]).
+package room
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/runewake2/armrest/internal/config"
+	"github.com/runewake2/armrest/internal/device"
+)
+
+// Times of the hold emulation and the command queue.
+const (
+	// repeatDelay is the time from a key down to the first repeat, for a
+	// device that cannot hold a key.
+	repeatDelay = 400 * time.Millisecond
+	// repeatEvery is the time between two repeats.
+	repeatEvery = 125 * time.Millisecond
+	// holdTimeout ends a hold when the phone sends no hold or up message.
+	holdTimeout = 600 * time.Millisecond
+	// commandTimeout is the most time of one command to a device.
+	commandTimeout = 5 * time.Second
+	// defaultPowerTimeout is the most time from a power command to the
+	// observed power state.
+	defaultPowerTimeout = 20 * time.Second
+	queueSize           = 64
+)
+
+// ErrBusy tells that the queue of a device is full.
+var ErrBusy = errors.New("room: the device has too many commands waiting")
+
+// Room is the media room.
+type Room struct {
+	cfg    *config.Config
+	devs   map[string]device.Device
+	order  []string // device ids, sorted by label
+	scener device.Scener
+	logf   func(string, ...any)
+	now    func() time.Time
+
+	queues map[string]chan func(context.Context)
+
+	mu       sync.Mutex
+	active   string
+	running  bool
+	progress []Step
+	cancel   context.CancelFunc
+	holds    map[string]*hold
+	subs     map[chan struct{}]bool
+}
+
+// New returns a room with the devices, by device id. scener can be nil.
+func New(cfg *config.Config, devs map[string]device.Device, scener device.Scener, logf func(string, ...any)) *Room {
+	if logf == nil {
+		logf = log.Printf
+	}
+	r := &Room{
+		cfg: cfg, devs: devs, scener: scener, logf: logf, now: time.Now,
+		queues: map[string]chan func(context.Context){},
+		holds:  map[string]*hold{},
+		subs:   map[chan struct{}]bool{},
+	}
+	for id := range devs {
+		r.order = append(r.order, id)
+		r.queues[id] = make(chan func(context.Context), queueSize)
+	}
+	sort.Slice(r.order, func(i, j int) bool {
+		return cfg.Devices[r.order[i]].Label < cfg.Devices[r.order[j]].Label
+	})
+	return r
+}
+
+// Run runs the devices and the command queues until ctx ends.
+func (r *Room) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	for id, d := range r.devs {
+		wg.Add(2)
+		go func() { defer wg.Done(); d.Run(ctx, r.changed) }()
+		go func() { defer wg.Done(); r.runQueue(ctx, r.queues[id]) }()
+	}
+	r.changed()
+	wg.Wait()
+}
+
+func (r *Room) runQueue(ctx context.Context, q chan func(context.Context)) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case f := <-q:
+			f(ctx)
+		}
+	}
+}
+
+// do runs f on the queue of the device. Commands to one device run in
+// order. done gets the result; it can be nil.
+func (r *Room) do(id string, f func(ctx context.Context, d device.Device) error, done func(error)) {
+	d, ok := r.devs[id]
+	if !ok {
+		if done != nil {
+			done(fmt.Errorf("no device %q", id))
+		}
+		return
+	}
+	job := func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+		defer cancel()
+		err := f(ctx, d)
+		if err != nil {
+			r.logf("room: %s: %v", id, err)
+		}
+		if done != nil {
+			done(err)
+		}
+	}
+	select {
+	case r.queues[id] <- job:
+	default:
+		if done != nil {
+			done(ErrBusy)
+		}
+	}
+}
+
+// Subscribe returns a channel that gets a value after changes of the
+// state, and a function that ends the subscription. Changes that come
+// fast are merged into one value.
+func (r *Room) Subscribe() (<-chan struct{}, func()) {
+	c := make(chan struct{}, 1)
+	r.mu.Lock()
+	r.subs[c] = true
+	r.mu.Unlock()
+	return c, func() {
+		r.mu.Lock()
+		delete(r.subs, c)
+		r.mu.Unlock()
+	}
+}
+
+func (r *Room) changed() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for c := range r.subs {
+		select {
+		case c <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// activity returns the activity with id, including off.
+func (r *Room) activity(id string) *config.Activity {
+	if id == config.OffID {
+		return r.cfg.OffActivity()
+	}
+	return r.cfg.Activity(id)
+}
+
+// State returns the state of the room.
+func (r *Room) State() State {
+	r.mu.Lock()
+	active, running := r.active, r.running
+	progress := append([]Step(nil), r.progress...)
+	r.mu.Unlock()
+
+	st := State{Room: r.cfg.Room.ID, Label: r.cfg.Room.Label, Accent: r.cfg.Accent, Running: running, Progress: progress}
+	states := map[string]device.State{}
+	for _, id := range r.order {
+		s := r.devs[id].State()
+		states[id] = s
+		st.Devices = append(st.Devices, DevInfo{ID: id, Label: r.label(id), State: s})
+	}
+	for _, a := range r.cfg.Activities {
+		st.Activities = append(st.Activities, Activity{ID: a.ID, Label: a.Label, Hint: a.Hint, Kind: a.Kind})
+	}
+	for _, s := range r.cfg.Scenes {
+		st.Scenes = append(st.Scenes, Scene{ID: s.ID, Label: s.Label})
+	}
+	if active == "" && !running {
+		active = r.infer(states)
+	}
+	st.Activity = active
+	act := r.activity(active)
+	if act != nil {
+		st.Kind = act.Kind
+		st.Match = matches(act, states)
+	}
+	if act != nil && act.Pad != "" {
+		s := states[act.Pad]
+		_, text := r.devs[act.Pad].(device.Texter)
+		st.Pad = &PadInfo{Device: act.Pad, Label: r.label(act.Pad), Text: text, Online: s.Online}
+	}
+	if id := r.volumeDevice(act, states); id != "" {
+		s := states[id]
+		st.Volume = &VolumeInfo{Device: id, Label: r.label(id), Level: s.Volume.Level, Muted: s.Volume.Muted, Observed: s.Observed}
+	}
+	if act != nil && act.Now != "" {
+		s := states[act.Now]
+		if s.Now != nil || s.App != "" {
+			n := &NowInfo{Device: act.Now, Label: r.label(act.Now), App: s.App}
+			if s.Now != nil {
+				n.NowPlaying = *s.Now
+			}
+			st.Now = n
+		}
+	}
+	return st
+}
+
+func (r *Room) label(id string) string { return r.cfg.Devices[id].Label }
+
+// volumeDevice is the volume device of the activity, or else the first
+// device that is on and has a volume.
+func (r *Room) volumeDevice(act *config.Activity, states map[string]device.State) string {
+	if act != nil && act.Volume != "" && states[act.Volume].Volume != nil {
+		return act.Volume
+	}
+	for _, id := range r.order {
+		s := states[id]
+		if _, ok := r.devs[id].(device.Volumer); ok && s.Volume != nil && isOn(s.Power) {
+			return id
+		}
+	}
+	return ""
+}
+
+// infer finds the activity that matches the observed state, when the
+// server did not start one (for example after a restart).
+func (r *Room) infer(states map[string]device.State) string {
+	for _, a := range r.cfg.Activities {
+		if matches(&a, states) && hasPowerOn(&a) {
+			return a.ID
+		}
+	}
+	if matches(r.cfg.OffActivity(), states) {
+		return config.OffID
+	}
+	return ""
+}
+
+func hasPowerOn(a *config.Activity) bool {
+	for _, t := range a.Target {
+		if t.Power == "on" {
+			return true
+		}
+	}
+	return false
+}
+
+func isOn(p device.Power) bool { return p == device.PowerOn || p == device.PowerWarming }
+
+// powerMatches tells that the power state p is the target. A device that
+// warms up counts as on; a device that cools down counts as off.
+func powerMatches(p device.Power, on bool) bool {
+	if on {
+		return p == device.PowerOn || p == device.PowerWarming
+	}
+	return p == device.PowerOff || p == device.PowerCooling
+}
+
+// matches tells that every observed device is at its target. A device
+// with an assumed or unknown state does not count against the match.
+func matches(a *config.Activity, states map[string]device.State) bool {
+	for id, t := range a.Target {
+		s, ok := states[id]
+		if !ok || !s.Observed || !s.Online || s.Power == device.PowerUnknown {
+			continue
+		}
+		if t.Power != "" && !powerMatches(s.Power, t.Power == "on") {
+			return false
+		}
+		if t.Input != "" && isOn(s.Power) && s.Input != "" && s.Input != t.Input {
+			return false
+		}
+	}
+	return true
+}

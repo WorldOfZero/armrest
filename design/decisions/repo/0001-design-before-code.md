@@ -1,6 +1,6 @@
 # 0001: Design before code
 
-- Status: Accepted
+- Status: Superseded by [[0002-build-the-first-slice]]
 - Date: 2026-12-27
 - Issue: [[design-phase]]
 

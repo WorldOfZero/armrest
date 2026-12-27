@@ -11,26 +11,12 @@ Is "Armrest" a good name?
 - Asked in: [[README]]
 - Proposed: yes.
 
-### Q5
-
-Where does the server run?
-
-- Asked in: [[clients#Network and access]]
-- Proposed: a Docker stack on the home server, in the homelab repo, on the macvlan network of Roon (for a LAN address) and on the tailnet.
-
 ### Q7
 
 Is there only one media room, or must the remote support more rooms (and more Roon zones)?
 
 - Asked in: [[vision#Not goals for the first version]]
 - Proposed: design the setup file with rooms, but build and test one room.
-
-### Q8
-
-Which Roon zones and which Home Assistant scenes belong on the remote?
-
-- Asked in: [[vision#What it controls]]
-- Proposed: the zone of the media room and the Bluesound zones; scenes chosen in the setup file.
 
 ## Answered
 
@@ -69,6 +55,14 @@ Analysis: eARC audio runs on the output port of the soundbar (the HEAC pins), an
 ### Q13
 
 Yes: a local DNS record in UniFi for the MagicDNS name of the server, with its LAN address. (2026-12-27)
+
+### Q5
+
+The server runs on minerva, the home server. (2026-12-27)
+
+### Q8
+
+The remote targets one Roon zone: the zone of the whole home. (2026-12-27)
 
 ### Q6
 

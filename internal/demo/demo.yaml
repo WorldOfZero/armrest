@@ -1,0 +1,50 @@
+# The demo room: fake devices with the shape of the media room.
+room: { id: media, label: media room }
+devices:
+  shield: { label: shield, adapter: fake, kind: tv-box }
+  xbox: { label: xbox, adapter: fake, kind: console }
+  soundbar: { label: soundbar, adapter: fake, kind: soundbar }
+  projector: { label: projector, adapter: fake, kind: projector }
+  music: { label: whole home, adapter: fake, kind: music }
+scenes:
+  - { id: movie, label: movie, entity: scene.movie }
+  - { id: dim, label: dim, entity: scene.dim }
+  - { id: bright, label: bright, entity: scene.bright }
+  - { id: lights-off, label: lights off, entity: scene.lights_off }
+activities:
+  - id: shield
+    label: shield
+    hint: jellyfin · youtube · netflix
+    kind: watch
+    pad: shield
+    volume: soundbar
+    now: shield
+    scene: movie
+    target:
+      soundbar: { power: on, input: shield }
+      projector: { power: on }
+      shield: { power: on }
+      xbox: { power: off }
+  - id: xbox
+    label: xbox
+    hint: games
+    kind: watch
+    pad: xbox
+    volume: soundbar
+    now: xbox
+    scene: dim
+    target:
+      soundbar: { power: on, input: xbox }
+      projector: { power: on }
+      xbox: { power: on }
+      shield: { power: off }
+  - id: music
+    label: music
+    hint: roon · whole home
+    kind: listen
+    volume: music
+    now: music
+    target:
+      projector: { power: off }
+      shield: { power: off }
+      xbox: { power: off }
