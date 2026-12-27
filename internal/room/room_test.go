@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ import (
 const testConfig = `
 room: { id: media, label: media room }
 devices:
-  shield: { adapter: fake, kind: tv-box }
+  shield: { adapter: fake, kind: tv-box, apps: [{ id: yt, label: youtube, launch: com.google.android.youtube.tv, color: "#e51400" }] }
   xbox: { adapter: fake, kind: console }
   soundbar: { adapter: fake, kind: soundbar }
   projector: { adapter: fake, kind: projector }
@@ -39,6 +40,14 @@ activities:
       soundbar: { power: on, input: xbox }
       xbox: { power: on }
       shield: { power: off }
+  - id: music
+    label: music
+    kind: listen
+    now: soundbar
+    target:
+      xbox: { power: off }
+    on_play:
+      shield: { power: off }
 `
 
 type rig struct {
@@ -46,7 +55,7 @@ type rig struct {
 	devs map[string]*fake.Device
 }
 
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T, opts ...func(*Room)) *rig {
 	t.Helper()
 	cfg, err := config.Parse([]byte(testConfig))
 	if err != nil {
@@ -61,6 +70,9 @@ func newRig(t *testing.T) *rig {
 		devs[id] = f
 	}
 	g.room = New(cfg, devs, nil, t.Logf)
+	for _, o := range opts {
+		o(g.room)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go g.room.Run(ctx)
@@ -198,5 +210,139 @@ func TestVolumeAndMute(t *testing.T) {
 	v := g.devs["soundbar"].State().Volume
 	if v.Level != 33 || !v.Muted {
 		t.Errorf("volume = %+v, want 33 and muted", v)
+	}
+}
+
+// TestLateKeyIsDropped: a key press behind a slow command is not sent
+// when it waited too long.
+func TestLateKeyIsDropped(t *testing.T) {
+	g := newRig(t)
+	g.room.do("shield", func(ctx context.Context, d device.Device) error {
+		time.Sleep(60 * time.Millisecond)
+		return nil
+	}, nil)
+	errc := make(chan error, 2)
+	g.room.doFresh("shield", 30*time.Millisecond, keyJob(device.KeyDown, device.Tap), func(err error) { errc <- err })
+	g.room.doFresh("shield", time.Second, keyJob(device.KeyUp, device.Tap), func(err error) { errc <- err })
+	if err := <-errc; !errors.Is(err, ErrStale) {
+		t.Errorf("late key: err = %v, want ErrStale", err)
+	}
+	if err := <-errc; err != nil {
+		t.Errorf("fresh key: err = %v", err)
+	}
+	if got := g.devs["shield"].Keys(); !slices.Equal(got, []string{"up/tap"}) {
+		t.Errorf("keys = %v, want [up/tap]", got)
+	}
+}
+
+// TestHandChangeLetsTheActivityGo: after a change by hand, the room shows
+// the activity that matches, and does not keep asking to fix.
+func TestHandChangeLetsTheActivityGo(t *testing.T) {
+	g := newRig(t, func(r *Room) { r.handGrace, r.watchEvery = 50*time.Millisecond, 10*time.Millisecond })
+	g.room.Start("xbox")
+	g.waitIdle(t)
+	// By hand: the Xbox goes off, the Shield goes on with the soundbar on its input.
+	g.devs["xbox"].Set(func(s *device.State) { s.Power = device.PowerOff })
+	g.devs["shield"].Set(func(s *device.State) { s.Power = device.PowerOn })
+	g.devs["projector"].Set(func(s *device.State) { s.Power = device.PowerOn })
+	g.devs["soundbar"].Set(func(s *device.State) { s.Input = "shield" })
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if st := g.room.State(); st.Activity == "shield" && st.Match {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	st := g.room.State()
+	t.Fatalf("activity = %q, match = %v; want shield, true", st.Activity, st.Match)
+}
+
+// TestOnPlay: choosing music leaves the Shield on; play turns it off.
+func TestOnPlay(t *testing.T) {
+	g := newRig(t, func(r *Room) { r.watchEvery = 10 * time.Millisecond })
+	g.room.Start("shield")
+	g.waitIdle(t)
+	g.room.Start("music")
+	g.waitIdle(t)
+	time.Sleep(50 * time.Millisecond)
+	if p := g.devs["shield"].State().Power; p != device.PowerOn {
+		t.Fatalf("shield = %s after choosing music, want on", p)
+	}
+	g.devs["soundbar"].Set(func(s *device.State) { s.Now = &device.NowPlaying{Title: "a song", Playing: true} })
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if g.devs["shield"].State().Power == device.PowerOff && !g.room.State().Running {
+			if a := g.room.State().Activity; a != "music" {
+				t.Errorf("activity = %q after on_play, want music", a)
+			}
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("shield = %s after play, want off", g.devs["shield"].State().Power)
+}
+
+func TestSeek(t *testing.T) {
+	g := newRig(t)
+	g.room.Start("shield")
+	g.waitIdle(t)
+	g.devs["shield"].Set(func(s *device.State) { s.Now = &device.NowPlaying{Title: "a film", Duration: 600} })
+	errc := make(chan error, 1)
+	g.room.Seek(120, func(err error) { errc <- err })
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if n := g.devs["shield"].State().Now; n != nil && n.Position == 120 {
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("now = %+v, want position 120", g.devs["shield"].State().Now)
+}
+
+// TestLaunchFromOff: a tap on a tile when the room is off starts the
+// activity of the device, and then opens the app.
+func TestLaunchFromOff(t *testing.T) {
+	g := newRig(t)
+	if apps := g.room.State().Apps; len(apps) != 1 || apps[0].Label != "youtube" || apps[0].Device != "shield" || apps[0].Color != "#e51400" {
+		t.Fatalf("apps = %+v", apps)
+	}
+	errc := make(chan error, 1)
+	g.room.Launch("shield", "yt", func(err error) { errc <- err })
+	select {
+	case err := <-errc:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no result")
+	}
+	if a := g.room.State().Activity; a != "shield" {
+		t.Errorf("activity = %q, want shield", a)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if g.devs["shield"].State().App == "com.google.android.youtube.tv" {
+			// The room shows the label of the tile, not the package.
+			for _, d := range g.room.State().Devices {
+				if d.ID == "shield" && d.State.App != "youtube" {
+					t.Errorf("app in the room state = %q, want youtube", d.State.App)
+				}
+			}
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("app = %q", g.devs["shield"].State().App)
+}
+
+func TestLaunchUnknownApp(t *testing.T) {
+	g := newRig(t)
+	errc := make(chan error, 1)
+	g.room.Launch("shield", "nope", func(err error) { errc <- err })
+	if err := <-errc; err == nil {
+		t.Fatal("no error for an unknown app")
 	}
 }

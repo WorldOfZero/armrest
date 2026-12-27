@@ -207,6 +207,29 @@ func (d *Device) SetMute(ctx context.Context, muted bool) error {
 }
 
 // Media plays, pauses, or skips.
+// Launch opens an app: the app is the target, and the device turns on.
+func (d *Device) Launch(ctx context.Context, target string) error {
+	if err := d.online(); err != nil {
+		return err
+	}
+	d.later(d.Delay, func(s *device.State) { s.Power, s.App = device.PowerOn, target })
+	return nil
+}
+
+// Seek moves the position.
+func (d *Device) Seek(ctx context.Context, seconds float64) error {
+	if err := d.online(); err != nil {
+		return err
+	}
+	now := d.clock()
+	d.later(d.Delay/2, func(s *device.State) {
+		if s.Now != nil {
+			s.Now.Position, s.Now.Since = seconds, now
+		}
+	})
+	return nil
+}
+
 func (d *Device) Media(ctx context.Context, a device.Media) error {
 	if err := d.online(); err != nil {
 		return err

@@ -22,6 +22,12 @@ func (r *Room) Start(id string) error {
 	if act == nil {
 		return fmt.Errorf("no activity %q", id)
 	}
+	r.run(id, act)
+	return nil
+}
+
+// run reaches the targets of act, and makes id the active activity.
+func (r *Room) run(id string, act *config.Activity) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.mu.Lock()
 	if r.cancel != nil {
@@ -42,7 +48,6 @@ func (r *Room) Start(id string) error {
 	r.mu.Unlock()
 	r.changed()
 	go r.reconcile(ctx, act, ids)
-	return nil
 }
 
 // Fix runs the reconciler again for the active activity. It sends only

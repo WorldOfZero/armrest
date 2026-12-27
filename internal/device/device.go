@@ -152,6 +152,19 @@ type Mediaer interface {
 	Media(ctx context.Context, a Media) error
 }
 
+// Launcher opens an app on the device.
+type Launcher interface {
+	// Launch opens target: an Android package name, such as
+	// com.google.android.youtube.tv, or a link, such as https://...
+	Launch(ctx context.Context, target string) error
+}
+
+// Seeker moves the position of what plays now.
+type Seeker interface {
+	// Seek moves to the position in seconds from the start.
+	Seek(ctx context.Context, seconds float64) error
+}
+
 // Scener turns on a scene of the room, such as lights for a film.
 type Scener interface {
 	Scene(ctx context.Context, id string) error

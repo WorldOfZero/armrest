@@ -177,7 +177,7 @@ func (f *fakeCore) handle(m *message, body map[string]any, send func(verb, name,
 		id := m.requestID
 		f.subs = append(f.subs, func(verb, name string, body any) { send(verb, name, id, body) })
 		send(verbContinue, "Subscribed", id, map[string]any{"zones": f.zones})
-	case svcTransport + "/control", svcTransport + "/change_volume", svcTransport + "/mute":
+	case svcTransport + "/control", svcTransport + "/change_volume", svcTransport + "/mute", svcTransport + "/seek":
 		keys := make([]string, 0, len(body))
 		for k := range body {
 			keys = append(keys, k)
@@ -542,6 +542,9 @@ func TestTransport(t *testing.T) {
 	if err := z.SetMute(ctx, false); err != nil {
 		t.Error(err)
 	}
+	if err := z.Seek(ctx, 61.4); err != nil {
+		t.Error(err)
+	}
 	want := []string{
 		"control control=playpause zone_or_output_id=1601bb42",
 		"control control=next zone_or_output_id=1601bb42",
@@ -554,6 +557,7 @@ func TestTransport(t *testing.T) {
 		"mute how=mute output_id=out-sub",
 		"mute how=unmute output_id=out-amp",
 		"mute how=unmute output_id=out-sub",
+		"seek how=absolute seconds=61 zone_or_output_id=1601bb42",
 	}
 	if got := f.lastRequests(); !slices.Equal(got, want) {
 		t.Errorf("requests =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

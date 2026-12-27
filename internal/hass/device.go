@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/runewake2/armrest/internal/config"
@@ -31,6 +32,9 @@ type Device struct {
 	id  string
 	cfg config.Device
 	c   *Client
+
+	mu          sync.Mutex
+	loggedTitle string // the title of the last logPicture line
 }
 
 // NewDevice returns the device with id and its setup. It watches its
@@ -99,12 +103,51 @@ func (d *Device) State() device.State {
 	if d.cfg.NowPlayer != "" && s.Power == device.PowerOn {
 		if np, ok := d.c.Get(d.cfg.NowPlayer); ok {
 			s.Now = nowPlaying(np)
+			d.logPicture(np)
 			if app, _ := np.Attributes["app_name"].(string); app != "" {
 				s.App = app
 			}
 		}
 	}
 	return s
+}
+
+// logPicture logs, once for each title, a picture that artURL does not
+// use, to learn its form.
+func (d *Device) logPicture(e Entity) {
+	title, _ := e.Attributes["media_title"].(string)
+	if title == "" || artURL(e.Attributes) != "" {
+		return
+	}
+	d.mu.Lock()
+	seen := d.loggedTitle == title
+	d.loggedTitle = title
+	d.mu.Unlock()
+	if !seen {
+		pic, _ := e.Attributes["entity_picture"].(string)
+		local, _ := e.Attributes["entity_picture_local"].(string)
+		d.c.logf("hass: %s: no picture for %q: entity_picture=%.120q entity_picture_local=%.120q", d.id, title, pic, local)
+	}
+}
+
+// artURL is the URL of the picture of what plays now, for the phone, or
+// "". A picture is entity_picture_local (a path behind Home Assistant) or
+// entity_picture (that path, or the URL of the picture on the internet).
+func artURL(a map[string]any) string {
+	for _, k := range []string{"entity_picture", "entity_picture_local"} {
+		pic, _ := a[k].(string)
+		switch {
+		case strings.HasPrefix(pic, "/api/media_player_proxy/"):
+			return "/art/hass?p=" + url.QueryEscape(pic)
+		case strings.HasPrefix(pic, "https://"):
+			return pic
+		case strings.HasPrefix(pic, "http://"):
+			// The page is HTTPS, so the phone does not load an http picture.
+			// The picture hosts of the streaming apps also serve HTTPS.
+			return "https://" + strings.TrimPrefix(pic, "http://")
+		}
+	}
+	return ""
 }
 
 // nowPlaying reads what plays now from a media_player entity, or nil.
@@ -127,12 +170,7 @@ func nowPlaying(e Entity) *device.NowPlaying {
 		// server. A picture that is public on the internet, such as the
 		// thumbnail of a YouTube video on a Cast entity, the phone loads
 		// itself.
-		switch pic, _ := a["entity_picture"].(string); {
-		case strings.HasPrefix(pic, "/api/media_player_proxy/"):
-			n.Art = "/art/hass?p=" + url.QueryEscape(pic)
-		case strings.HasPrefix(pic, "https://"):
-			n.Art = pic
-		}
+		n.Art = artURL(a)
 		return n
 	}
 	return nil
@@ -200,6 +238,35 @@ func (d *Device) SetMute(ctx context.Context, muted bool) error {
 }
 
 // Media controls playback.
+// Launch opens an app (a package name) or a link. The Android TV Remote
+// integration opens it with remote.turn_on and an activity.
+func (d *Device) Launch(ctx context.Context, target string) error {
+	if d.cfg.Remote != "" {
+		return d.c.Service(ctx, "remote", "turn_on", d.cfg.Remote, map[string]any{"activity": target})
+	}
+	if d.cfg.MediaPlayer == "" {
+		return fmt.Errorf("%s: no entity to open an app", d.id)
+	}
+	kind := "app"
+	if strings.Contains(target, "://") {
+		kind = "url"
+	}
+	return d.c.Service(ctx, "media_player", "play_media", d.cfg.MediaPlayer, map[string]any{"media_content_type": kind, "media_content_id": target})
+}
+
+// Seek moves the position, on the now_player entity when there is one:
+// it is the entity that knows the position.
+func (d *Device) Seek(ctx context.Context, seconds float64) error {
+	e := d.cfg.NowPlayer
+	if e == "" {
+		e = d.cfg.MediaPlayer
+	}
+	if e == "" {
+		return fmt.Errorf("%s: no media player to seek", d.id)
+	}
+	return d.c.Service(ctx, "media_player", "media_seek", e, map[string]any{"seek_position": seconds})
+}
+
 func (d *Device) Media(ctx context.Context, a device.Media) error {
 	svc := map[device.Media]string{
 		device.MediaPlayPause: "media_play_pause", device.MediaNext: "media_next_track", device.MediaPrevious: "media_previous_track",

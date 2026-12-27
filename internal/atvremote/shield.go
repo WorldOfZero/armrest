@@ -369,6 +369,16 @@ func (s *Shield) Key(ctx context.Context, k device.Key, p device.Press) error {
 // SetText makes the text of the focused text field equal to text. It
 // sends one IME batch edit with the counters that the device sent last.
 // The cursor goes to the end of the text.
+// Launch opens an app or a link. A package name opens as
+// market://launch?id=<package>, as androidtvremote2 does it.
+func (s *Shield) Launch(ctx context.Context, target string) error {
+	link := target
+	if !strings.Contains(target, "://") {
+		link = "market://launch?id=" + target
+	}
+	return s.send(ctx, &remoteMessage{AppLinkLaunch: &remoteAppLinkLaunch{AppLink: link}})
+}
+
 func (s *Shield) SetText(ctx context.Context, text string) error {
 	s.mu.Lock()
 	imeCounter, fieldCounter := s.imeCounter, s.fieldCounter

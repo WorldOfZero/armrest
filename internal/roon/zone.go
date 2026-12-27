@@ -261,6 +261,16 @@ func (z *Zone) Media(ctx context.Context, a device.Media) error {
 	return z.do(ctx, svcTransport+"/control", map[string]string{"zone_or_output_id": t.ZoneID, "control": control}, nil)
 }
 
+// Seek moves to the position in seconds in the zone
+// (com.roonlabs.transport:2/seek, how absolute).
+func (z *Zone) Seek(ctx context.Context, seconds float64) error {
+	_, t, err := z.current()
+	if err != nil {
+		return err
+	}
+	return z.do(ctx, svcTransport+"/seek", map[string]any{"zone_or_output_id": t.ZoneID, "how": "absolute", "seconds": int(seconds + 0.5)}, nil)
+}
+
 // volumeOutputs returns the outputs of the zone that have volume control.
 func (z *Zone) volumeOutputs() ([]output, error) {
 	_, t, err := z.current()

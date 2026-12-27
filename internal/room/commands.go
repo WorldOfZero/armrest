@@ -45,7 +45,7 @@ func (r *Room) Key(dev string, k device.Key, p string, done func(error)) {
 	hk := dev + "/" + string(k)
 	switch p {
 	case "tap":
-		r.do(dev, keyJob(k, device.Tap), done)
+		r.doFresh(dev, staleKey, keyJob(k, device.Tap), done)
 	case "down":
 		r.startHold(dev, hk, k, done)
 	case "hold":
@@ -82,7 +82,7 @@ func (r *Room) startHold(dev, hk string, k device.Key, done func(error)) {
 	if native {
 		r.do(dev, keyJob(k, device.Down), done)
 	} else {
-		r.do(dev, keyJob(k, device.Tap), done)
+		r.doFresh(dev, staleKey, keyJob(k, device.Tap), done)
 	}
 	go r.watchHold(hk, h, k)
 }
@@ -114,7 +114,7 @@ func (r *Room) watchHold(hk string, h *hold, k device.Key) {
 			nextRepeat = now.Add(repeatEvery)
 			// Skip a repeat when the queue is busy, so repeats never pile up.
 			if len(r.queues[h.dev]) == 0 {
-				r.do(h.dev, keyJob(k, device.Tap), nil)
+				r.doFresh(h.dev, staleKey, keyJob(k, device.Tap), nil)
 			}
 		}
 	}
@@ -181,6 +181,84 @@ func (r *Room) Media(a device.Media, done func(error)) {
 			return k.Key(ctx, device.KeyPlayPause, device.Tap)
 		}
 		return fmt.Errorf("no playback control")
+	}, done)
+}
+
+// Launch opens an app of a device. When the active activity does not use
+// the device on its pad, it first starts the activity that does, so one
+// tap on a tile turns the room on and opens the app.
+func (r *Room) Launch(dev, appID string, done func(error)) {
+	var target string
+	for _, a := range r.cfg.Devices[dev].Apps {
+		if a.ID == appID {
+			target = a.Launch
+		}
+	}
+	if target == "" {
+		done(fmt.Errorf("no app %q on %q", appID, dev))
+		return
+	}
+	launch := func() {
+		r.do(dev, func(ctx context.Context, d device.Device) error {
+			if l, ok := d.(device.Launcher); ok {
+				return l.Launch(ctx, target)
+			}
+			return fmt.Errorf("%s cannot open apps", r.label(dev))
+		}, done)
+	}
+	act := r.activity(r.State().Activity)
+	if act != nil && act.Pad == dev {
+		launch()
+		return
+	}
+	for _, a := range r.cfg.Activities {
+		if a.Pad != dev {
+			continue
+		}
+		if err := r.Start(a.ID); err != nil {
+			done(err)
+			return
+		}
+		// Open the app when the run ends, so the device is on.
+		go func() {
+			deadline := r.now().Add(2 * time.Minute)
+			for r.now().Before(deadline) {
+				r.mu.Lock()
+				running, active := r.running, r.active
+				r.mu.Unlock()
+				if active != a.ID {
+					done(fmt.Errorf("another activity started"))
+					return
+				}
+				if !running {
+					launch()
+					return
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			done(fmt.Errorf("%s did not start", a.Label))
+		}()
+		return
+	}
+	launch()
+}
+
+// Seek moves the position of what plays on the now-playing device of the
+// activity, in seconds from the start.
+func (r *Room) Seek(seconds float64, done func(error)) {
+	act := r.activity(r.State().Activity)
+	if act == nil || act.Now == "" {
+		done(fmt.Errorf("nothing plays"))
+		return
+	}
+	if seconds < 0 {
+		seconds = 0
+	}
+	r.do(act.Now, func(ctx context.Context, d device.Device) error {
+		if s, ok := d.(device.Seeker); ok {
+			return s.Seek(ctx, seconds)
+		}
+		return fmt.Errorf("%s cannot seek", r.label(act.Now))
 	}, done)
 }
 

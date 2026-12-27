@@ -4,7 +4,10 @@
 (() => {
   const $ = (s) => document.querySelector(s);
   const app = $("#app"), pagesEl = $("#pages"), nav = $("#pivots"), prog = $("#progress");
-  const PAGES = ["watch", "pad", "now", "room"];
+  // The pages, in the order of the ring. "apps" shows only when a device
+  // has apps.
+  const ALL_PAGES = ["watch", "pad", "apps", "now", "room"];
+  let PAGES = ALL_PAGES.slice();
   const ICON = {
     prev: '<svg viewBox="0 0 24 24"><path d="M19 5v14l-9-7zM6 5v14"/></svg>',
     next: '<svg viewBox="0 0 24 24"><path d="M5 5v14l9-7zM18 5v14"/></svg>',
@@ -15,7 +18,7 @@
   const vibrate = (ms) => navigator.vibrate && navigator.vibrate(ms);
 
   // ---- State: the last state draws in the first frame, marked as old. ----
-  let state = null, page = null, touched = false;
+  let state = null, page = null, touched = false, seekPos = null, seekBar = null;
   let wasRunning = false, runEnd = 0, starting = null;
   try { state = JSON.parse(localStorage.getItem("ar.state")); } catch (e) {}
   const saved = (() => { try { return JSON.parse(localStorage.getItem("ar.page")); } catch (e) { return null; } })();
@@ -100,12 +103,22 @@
   }
 
   // ---- Pivots. ----
-  function go(p, instant) {
+  // go shows page p. dir is "fwd" (the next page of the ring: a swipe to
+  // the left, or a tap on a header, which is always to the right) or
+  // "back"; without dir, the shorter way around the ring.
+  function go(p, instant, dir) {
+    const from = PAGES.indexOf(page), i = PAGES.indexOf(p), n = PAGES.length;
+    if (!dir) dir = (i - from + n) % n <= n / 2 ? "fwd" : "back";
+    const moved = p !== page;
     page = p;
-    const i = PAGES.indexOf(p);
-    if (instant) pagesEl.style.transition = "none";
-    pagesEl.style.transform = `translateX(${-i * 25}%)`;
-    if (instant) { pagesEl.offsetWidth; pagesEl.style.transition = ""; }
+    for (const sec of pagesEl.children) {
+      sec.classList.remove("fwd", "back");
+      sec.classList.toggle("cur", sec.id === "p-" + p);
+    }
+    if (moved && !instant) {
+      const cur = $("#p-" + p);
+      [cur, nav].forEach((el) => { el.classList.remove("fwd", "back"); el.offsetWidth; el.classList.add(dir); });
+    }
     // The current header first, then the next ones: the last shows cut off.
     nav.innerHTML = PAGES.slice(i).concat(PAGES.slice(0, i)).map((q) => `<b data-p="${q}" class="${q === p ? "on" : ""}">${q}</b>`).join("");
     try { localStorage.setItem("ar.page", JSON.stringify({ p, t: Date.now() })); } catch (e) {}
@@ -117,21 +130,21 @@
   nav.addEventListener("pointerdown", (e) => { nx = e.clientX; });
   nav.addEventListener("pointerup", (e) => {
     const b = e.target.closest("b");
-    if (b && Math.abs(e.clientX - nx) < 10) { touched = true; go(b.dataset.p); }
+    if (b && Math.abs(e.clientX - nx) < 10) { touched = true; go(b.dataset.p, false, "fwd"); }
   });
 
   // A horizontal swipe anywhere but the pad area, the text field, and the
   // volume changes the page. On the pad page, the headers take the swipe.
   let sx = null, sy = 0;
   app.addEventListener("pointerdown", (e) => {
-    sx = e.target.closest("#surface, #text, #vol") ? null : e.clientX; sy = e.clientY;
+    sx = e.target.closest("#surface, #text, #vol, #bar") ? null : e.clientX; sy = e.clientY;
   });
   app.addEventListener("pointerup", (e) => {
     if (sx === null) return;
     const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
     if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) {
       const i = PAGES.indexOf(page);
-      go(PAGES[(i + (dx < 0 ? 1 : PAGES.length - 1)) % PAGES.length]);
+      go(PAGES[(i + (dx < 0 ? 1 : PAGES.length - 1)) % PAGES.length], false, dx < 0 ? "fwd" : "back");
     }
   });
 
@@ -217,9 +230,14 @@
       else if (t === "scene") send({ t: "scene", id }, el);
       else if (t === "fix") send({ t: "fix" }, el);
       else if (t === "go") go(id);
+      else if (t === "app") {
+        const [d, a] = id.split("/");
+        send({ t: "app", d, id: a }, el);
+        go("pad");
+      }
     });
   }
-  [$("#p-watch"), $("#p-now"), $("#p-room"), prog].forEach(delegate);
+  [$("#p-watch"), $("#p-apps"), $("#p-now"), $("#p-room"), prog].forEach(delegate);
   // A click, not a pointerdown: a swipe that starts on the strip changes the page.
   $("#target").addEventListener("click", (e) => { if (e.target.closest(".np")) go("now"); });
 
@@ -267,8 +285,10 @@
     }
     $("#typebtn").classList.toggle("dis", !(pad && pad.text));
 
-    // now
-    if (nw && nw.title) {
+    // now. While a finger seeks on the bar, the page stays as it is.
+    if (seekPos !== null) {
+      // nothing
+    } else if (nw && nw.title) {
       const art = nw.art ? ` img" style="background-image:url('${esc(nw.art)}')` : "";
       $("#p-now").innerHTML =
         `<div id="art" class="${s.kind === "watch" ? "wide" : ""}${art}">${esc((nw.title[0] || "").toLowerCase())}</div>` +
@@ -284,6 +304,18 @@
     } else {
       $("#p-now").innerHTML = '<p class="empty">nothing plays<br>start <b data-a="go:watch">music or a film</b></p>';
     }
+
+    // apps: the tiles of Windows Phone 7, one color each, the name at the
+    // bottom left. One tap opens the app, and turns the room on first.
+    const apps = s.apps || [];
+    const pages = ALL_PAGES.filter((q) => q !== "apps" || apps.length);
+    if (pages.join() !== PAGES.join()) {
+      PAGES = pages;
+      go(PAGES.includes(page) ? page : "watch", true);
+    }
+    $("#p-apps").innerHTML = apps.length ? `<div class="tiles">${apps.map((a) =>
+      `<button class="tile app t" data-a="app:${esc(a.device)}/${esc(a.id)}"${a.color ? ` style="background:${esc(a.color)}"` : ""}><span class="ic">${esc((a.label[0] || "").toLowerCase())}</span>${esc(a.label)}</button>`
+    ).join("")}</div>` : "";
 
     // room
     const tiles = (s.scenes || []).map((x) => `<button class="tile t" data-a="scene:${x.id}">${esc(x.label)}</button>`).join("");
@@ -319,10 +351,50 @@
     if (!nw || !bar) return;
     let pos = nw.position;
     if (nw.playing && nw.since) pos += (Date.now() - Date.parse(nw.since)) / 1000;
+    if (seekPos !== null) pos = seekPos;
     if (nw.duration) { pos = Math.min(pos, nw.duration); bar.style.width = (100 * pos / nw.duration) + "%"; }
     tp.textContent = fmt(pos);
   }
   setInterval(() => { if (page === "now" && !document.hidden) tick(); }, 1000);
+
+  // ---- Seek: a drag on the bar of the now page. ----
+  // The bar shows the new time under the finger; the seek goes on release,
+  // and the bar keeps the new position until the device reports it.
+  // seekPos and seekBar are declared at the top: render reads seekPos.
+  function seekAt(e) {
+    const nw = state && state.now, r = seekBar.getBoundingClientRect();
+    const f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    seekPos = f * nw.duration;
+    tick();
+  }
+  $("#p-now").addEventListener("pointerdown", (e) => {
+    const bar = e.target.closest("#bar");
+    if (!bar || !state || !state.now || !state.now.duration) return;
+    touched = true;
+    seekBar = bar;
+    bar.classList.add("seek");
+    bar.setPointerCapture(e.pointerId);
+    vibrate(8);
+    seekAt(e);
+  });
+  $("#p-now").addEventListener("pointermove", (e) => { if (seekBar && seekPos !== null) seekAt(e); });
+  $("#p-now").addEventListener("pointerup", () => {
+    if (!seekBar || seekPos === null) return;
+    const pos = Math.round(seekPos);
+    send({ t: "seek", pos });
+    // Show the new position at once; the state of the device confirms it.
+    state.now.position = pos;
+    state.now.since = new Date().toISOString();
+    seekBar.classList.remove("seek");
+    seekBar = null; seekPos = null;
+    render();
+  });
+  $("#p-now").addEventListener("pointercancel", () => {
+    if (!seekBar) return;
+    seekBar.classList.remove("seek");
+    seekBar = null; seekPos = null;
+    render();
+  });
   function fmt(t) {
     if (!t) return "";
     t = Math.floor(t);

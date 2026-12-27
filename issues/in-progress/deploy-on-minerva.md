@@ -44,6 +44,8 @@ See [[deploy/README]]. The container joins the macvlan network of Roon with a fi
 
 2026-12-27: Read the entities of Home Assistant with the entities command. The Shield is media_player.leona_stream_2 and remote.leona_stream (Android TV Remote), with media_player.leona_stream (Cast) for what plays now: added the now_player option. The soundbar has only a Cast entity (ambeo-adapter). Home Assistant has no Xbox console entity and no projector. The Roon zone is Home Audio. The scene is scene.theatre. The setup in homelab has only the Shield, the soundbar volume, Roon and the scene. Tested against the real Home Assistant: the state of the Shield and what plays now are correct.
 
+2026-12-27: First deploy. The first create waited for the approval of the node, and Portainer's Compose then started the container without the setup config (/config/setup.yaml missing). Removing the container and redeploying fixed it. If it happens again, read the setup from an environment variable. Now: hass connected, HTTPS on 443, Roon waits for approval.
+
 ## Resolution
 
 <Complete this section when you close the issue.

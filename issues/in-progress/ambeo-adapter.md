@@ -1,15 +1,15 @@
 ---
 title: "Control the AMBEO Soundbar Max directly"
-state: open
+state: in-progress
 resolution:
 priority: high
 effort: medium
 tags: [soundbar]
 created: 2026-12-27
 closed:
-owner:
+owner: claude
 approver:
-bookmark:
+bookmark: samw/ai/first-slice
 workspaces: []
 metadata: {}
 deferred-from:
@@ -32,7 +32,7 @@ A direct adapter is faster than the integration ([[0001-hybrid-server]]) and nee
 
 ## Acceptance criteria
 
-- [ ] `internal/ambeo` controls power, input, volume and mute, and reports the observed state, tested against a fake soundbar.
+- [x] `internal/ambeo` controls power, input, volume and mute, and reports the observed state, tested against a fake soundbar. [last-run:: 2026-12-27] ✅ 2026-12-27
   check: `go test ./internal/ambeo`
 - [ ] On the real soundbar, a volume step acts in less than 100 ms, and the remote shows the level.
 - [ ] The setup of the media room uses the adapter, with the inputs of the Shield and the Xbox.
@@ -42,5 +42,7 @@ A direct adapter is faster than the integration ([[0001-hybrid-server]]) and nee
 - Sound modes and the subwoofer level.
 
 ## Notes
+
+2026-12-27: Built internal/ambeo from the API that pyambeo 0.7.0 uses (espresso = the Max): getData/setData on /api, and the event queue (event/modifyQueue, event/pollQueue), so the state comes without polling. Volume is player:volume (0 to 100, the display shows half: the remote shows the display level, one step = 2). Power is powermanager:target; standby and wake are espresso:appRequestedStandby and espresso:appRequestedOnline. The input is espresso:audioInputID (hdmi1 = 0). Tested only against a fake soundbar. The HDMI inputs of the Shield and the Xbox are not known yet.
 
 ## Resolution

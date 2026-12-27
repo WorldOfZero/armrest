@@ -162,3 +162,20 @@ func TestOfflineFailsFast(t *testing.T) {
 		t.Error("an offline command waited")
 	}
 }
+
+func TestArtURL(t *testing.T) {
+	for _, c := range []struct {
+		attrs map[string]any
+		want  string
+	}{
+		{map[string]any{"entity_picture": "/api/media_player_proxy/media_player.x?token=a&cache=b"}, "/art/hass?p=%2Fapi%2Fmedia_player_proxy%2Fmedia_player.x%3Ftoken%3Da%26cache%3Db"},
+		{map[string]any{"entity_picture": "https://i.ytimg.com/vi/x/hq.jpg"}, "https://i.ytimg.com/vi/x/hq.jpg"},
+		{map[string]any{"entity_picture": "http://i.ytimg.com/vi/x/hq.jpg"}, "https://i.ytimg.com/vi/x/hq.jpg"},
+		{map[string]any{"entity_picture_local": "/api/media_player_proxy/media_player.x?token=a"}, "/art/hass?p=%2Fapi%2Fmedia_player_proxy%2Fmedia_player.x%3Ftoken%3Da"},
+		{map[string]any{}, ""},
+	} {
+		if got := artURL(c.attrs); got != c.want {
+			t.Errorf("artURL(%v) = %q, want %q", c.attrs, got, c.want)
+		}
+	}
+}

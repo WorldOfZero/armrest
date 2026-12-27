@@ -43,7 +43,12 @@ await cdp("Page.enable");
 
 async function shot(name, url, before, wait = 700) {
   await cdp("Page.navigate", { url });
-  await sleep(900);
+  await sleep(300);
+  // Wait for the first state of the room, at most 5 s: the first load also
+  // installs the service worker.
+  await js(`new Promise((r) => { const t0 = Date.now(); (function w() {
+    if (document.querySelector("#p-watch .act") || Date.now() - t0 > 5000) r(); else setTimeout(w, 50); })(); })`);
+  await sleep(400);
   if (before) { await js(before); await sleep(wait); }
   const { result } = await cdp("Page.captureScreenshot", { format: "png" });
   writeFileSync(join(out, name + ".png"), Buffer.from(result.data, "base64"));
@@ -57,8 +62,14 @@ const tap = (sel) => `(() => { const el = document.querySelector(${JSON.stringif
 await shot("watch", `${base}/?page=watch`);
 await shot("pad", `${base}/?page=pad`, `(() => { const d = document.querySelector("#dot");
   d.style.left = "62%"; d.style.top = "40%"; d.classList.add("on"); })()`);
+await shot("apps", `${base}/?page=apps`);
 await shot("now", `${base}/?page=now`);
 await shot("room", `${base}/?page=room`);
+// A finger seeks on the bar of the now page, at 70%, before it lets go.
+await shot("seek", `${base}/?page=now`, `(() => { const b = document.querySelector("#bar"), r = b.getBoundingClientRect();
+  const o = (x) => ({ bubbles: true, pointerId: 1, isPrimary: true, clientX: x, clientY: r.top + 2 });
+  b.dispatchEvent(new PointerEvent("pointerdown", o(r.left + r.width * 0.3)));
+  b.dispatchEvent(new PointerEvent("pointermove", o(r.left + r.width * 0.7))); })()`, 200);
 await shot("type", `${base}/?page=pad`, `(() => { const t = document.querySelector("#text"); t.classList.add("on"); t.value = "the long qu"; })()`);
 // Start the Xbox activity: the progress line shows each device.
 await shot("starting", `${base}/?page=watch`, tap('[data-a="act:xbox"]'), 200);

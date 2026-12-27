@@ -24,6 +24,7 @@ type State struct {
 	Volume  *VolumeInfo `json:"volume,omitempty"`
 	Now     *NowInfo    `json:"now,omitempty"`
 	Scenes  []Scene     `json:"scenes,omitempty"`
+	Apps    []App       `json:"apps,omitempty"`
 }
 
 // Activity is one entry of the watch page.
@@ -87,4 +88,12 @@ type NowInfo struct {
 type Scene struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
+}
+
+// App is an app tile of a device.
+type App struct {
+	Device string `json:"device"`
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Color  string `json:"color,omitempty"`
 }

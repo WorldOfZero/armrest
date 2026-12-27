@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/runewake2/armrest/internal/ambeo"
 	"github.com/runewake2/armrest/internal/atvremote"
 	"github.com/runewake2/armrest/internal/config"
 	"github.com/runewake2/armrest/internal/demo"
@@ -100,6 +101,8 @@ func main() {
 				z := roon.New(id, d.Address, d.Zone, filepath.Join(*stateDir, id), log.Printf)
 				devs[id] = z
 				art["roon"] = func(ctx context.Context, key string) (string, []byte, error) { return z.Image(ctx, key, 600, 600) }
+			case "ambeo":
+				devs[id] = ambeo.New(id, d.Address, d.Inputs, log.Printf)
 			case "fake":
 				devs[id] = fake.New(id, d.Kind)
 			}

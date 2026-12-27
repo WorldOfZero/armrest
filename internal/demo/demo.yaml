@@ -1,7 +1,16 @@
 # The demo room: fake devices with the shape of the media room.
 room: { id: media, label: media room }
 devices:
-  shield: { label: shield, adapter: fake, kind: tv-box }
+  shield:
+    label: shield
+    adapter: fake
+    kind: tv-box
+    apps: # The tiles of the apps page. launch is the Android package, or a link
+    - { id: moonfin, label: moonfin, launch: org.moonfin.androidtv, color: "#a200ff" }
+    - { id: youtube, label: youtube, launch: com.google.android.youtube.tv, color: "#e51400" }
+    - { id: movie-night, label: movie night, launch: org.worldofzero.movienight.tv, color: "#00aba9" }
+    - { id: tailscale, label: tailscale, launch: com.tailscale.ipn, color: "#1ba1e2" }
+    - { id: crunchyroll, label: crunchyroll, launch: com.crunchyroll.crunchyroid, color: "#f09609" }
   xbox: { label: xbox, adapter: fake, kind: console }
   soundbar: { label: soundbar, adapter: fake, kind: soundbar }
   projector: { label: projector, adapter: fake, kind: projector }

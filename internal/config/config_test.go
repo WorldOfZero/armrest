@@ -31,6 +31,10 @@ func TestErrors(t *testing.T) {
 		{base + "activities:\n  - {id: x, kind: watch, target: {a: {after: [b]}, b: {after: [a]}}}\n", "cycle"},
 		{"room: {id: r}\ndevices:\n  a: {adapter: hass, media_player: m.a}\n", "hass.url"},
 		{base + "bogus: 1\n", "bogus"},
+		{"room: {id: r}\ndevices:\n  a: {adapter: fake, apps: [{id: y}]}\n", "needs id and launch"},
+		{"room: {id: r}\ndevices:\n  a: {adapter: fake, apps: [{id: y, launch: p}, {id: y, launch: q}]}\n", "two apps"},
+		{"room: {id: r}\ndevices:\n  a: {adapter: fake, apps: [{id: y, launch: p, color: red}]}\n", "#rrggbb"},
+		{base + "activities:\n  - {id: x, kind: listen, target: {}, on_play: {a: {power: off}}}\n", "on_play needs a now device"},
 	} {
 		_, err := Parse([]byte(tc.yaml))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

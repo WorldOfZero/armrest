@@ -12,6 +12,12 @@ devices:
     label: shield
     adapter: atvremote          # direct: Android TV Remote v2 (hass also works)
     address: shield.lan:6466
+    apps:                       # the tiles of the apps page: an Android package, or a link
+    - { id: moonfin, label: moonfin, launch: org.moonfin.androidtv, color: "#a200ff" }
+    - { id: youtube, label: youtube, launch: com.google.android.youtube.tv, color: "#e51400" }
+    - { id: movie-night, label: movie night, launch: org.worldofzero.movienight.tv, color: "#00aba9" }
+    - { id: tailscale, label: tailscale, launch: com.tailscale.ipn, color: "#1ba1e2" }
+    - { id: crunchyroll, label: crunchyroll, launch: com.crunchyroll.crunchyroid, color: "#f09609" }
   xbox:
     label: xbox
     adapter: hass

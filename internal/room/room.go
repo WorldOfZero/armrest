@@ -26,6 +26,13 @@ const (
 	holdTimeout = 600 * time.Millisecond
 	// commandTimeout is the most time of one command to a device.
 	commandTimeout = 5 * time.Second
+	// slowCommand is the time from a press to the end of its command above
+	// which the room logs the command ([[vision#Latency budget]]).
+	slowCommand = 150 * time.Millisecond
+	// staleKey is the most time that a D-pad tap waits in the queue. A move
+	// that comes later than this surprises the person more than a move
+	// that does not come.
+	staleKey = 600 * time.Millisecond
 	// defaultPowerTimeout is the most time from a power command to the
 	// observed power state.
 	defaultPowerTimeout = 20 * time.Second
@@ -35,6 +42,10 @@ const (
 // ErrBusy tells that the queue of a device is full.
 var ErrBusy = errors.New("room: the device has too many commands waiting")
 
+// ErrStale tells that a key press waited too long in the queue, and the
+// room did not send it.
+var ErrStale = errors.New("room: the device was slow, so a late key press was not sent")
+
 // Room is the media room.
 type Room struct {
 	cfg    *config.Config
@@ -43,6 +54,9 @@ type Room struct {
 	scener device.Scener
 	logf   func(string, ...any)
 	now    func() time.Time
+
+	// handGrace and watchEvery are handGrace and watchEvery; tests make them short.
+	handGrace, watchEvery time.Duration
 
 	queues map[string]chan func(context.Context)
 
@@ -62,6 +76,7 @@ func New(cfg *config.Config, devs map[string]device.Device, scener device.Scener
 	}
 	r := &Room{
 		cfg: cfg, devs: devs, scener: scener, logf: logf, now: time.Now,
+		handGrace: handGrace, watchEvery: watchEvery,
 		queues: map[string]chan func(context.Context){},
 		holds:  map[string]*hold{},
 		subs:   map[chan struct{}]bool{},
@@ -84,6 +99,8 @@ func (r *Room) Run(ctx context.Context) {
 		go func() { defer wg.Done(); d.Run(ctx, r.changed) }()
 		go func() { defer wg.Done(); r.runQueue(ctx, r.queues[id]) }()
 	}
+	wg.Add(1)
+	go func() { defer wg.Done(); r.watch(ctx) }()
 	r.changed()
 	wg.Wait()
 }
@@ -102,6 +119,14 @@ func (r *Room) runQueue(ctx context.Context, q chan func(context.Context)) {
 // do runs f on the queue of the device. Commands to one device run in
 // order. done gets the result; it can be nil.
 func (r *Room) do(id string, f func(ctx context.Context, d device.Device) error, done func(error)) {
+	r.doFresh(id, 0, f, done)
+}
+
+// doFresh is do for a command that is useless when it is late, such as a
+// D-pad tap: when it waited in the queue longer than maxWait, it is dropped
+// with ErrStale. A zero maxWait never drops. A command that is slow is
+// logged with the time in the queue and the time on the device.
+func (r *Room) doFresh(id string, maxWait time.Duration, f func(ctx context.Context, d device.Device) error, done func(error)) {
 	d, ok := r.devs[id]
 	if !ok {
 		if done != nil {
@@ -109,10 +134,23 @@ func (r *Room) do(id string, f func(ctx context.Context, d device.Device) error,
 		}
 		return
 	}
+	queued := r.now()
 	job := func(ctx context.Context) {
+		start := r.now()
+		waited := start.Sub(queued)
+		if maxWait > 0 && waited > maxWait {
+			r.logf("room: %s: dropped a command that waited %v", id, waited.Round(time.Millisecond))
+			if done != nil {
+				done(ErrStale)
+			}
+			return
+		}
 		ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 		defer cancel()
 		err := f(ctx, d)
+		if took := r.now().Sub(start); waited+took > slowCommand {
+			r.logf("room: %s: slow command: waited %v, took %v", id, waited.Round(time.Millisecond), took.Round(time.Millisecond))
+		}
 		if err != nil {
 			r.logf("room: %s: %v", id, err)
 		}
@@ -174,6 +212,7 @@ func (r *Room) State() State {
 	states := map[string]device.State{}
 	for _, id := range r.order {
 		s := r.devs[id].State()
+		s.App = r.appLabel(id, s.App)
 		states[id] = s
 		st.Devices = append(st.Devices, DevInfo{ID: id, Label: r.label(id), State: s})
 	}
@@ -182,6 +221,11 @@ func (r *Room) State() State {
 	}
 	for _, s := range r.cfg.Scenes {
 		st.Scenes = append(st.Scenes, Scene{ID: s.ID, Label: s.Label})
+	}
+	for _, id := range r.order {
+		for _, a := range r.cfg.Devices[id].Apps {
+			st.Apps = append(st.Apps, App{Device: id, ID: a.ID, Label: a.Label, Color: a.Color})
+		}
 	}
 	if active == "" && !running {
 		active = r.infer(states)
@@ -215,6 +259,18 @@ func (r *Room) State() State {
 }
 
 func (r *Room) label(id string) string { return r.cfg.Devices[id].Label }
+
+// appLabel is the label of the app tile of the device that opens app (a
+// package name), or app itself: the Shield reports packages, such as
+// com.crunchyroll.crunchyroid.
+func (r *Room) appLabel(dev, app string) string {
+	for _, a := range r.cfg.Devices[dev].Apps {
+		if a.Launch == app {
+			return a.Label
+		}
+	}
+	return app
+}
 
 // volumeDevice is the volume device of the activity, or else the first
 // device that is on and has a volume.

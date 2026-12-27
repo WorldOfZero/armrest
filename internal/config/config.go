@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -38,7 +39,7 @@ type Hass struct {
 // Device is one device of the room.
 type Device struct {
 	Label string `yaml:"label"`
-	// Adapter is hass, atvremote, roon, or fake.
+	// Adapter is hass, atvremote, roon, ambeo, or fake.
 	Adapter string `yaml:"adapter"`
 	// Kind tells the fake adapter what to simulate, and gives the default
 	// key names: tv-box, console, projector, soundbar, music.
@@ -55,9 +56,13 @@ type Device struct {
 	// Inputs maps an input id of the setup to the source name of the device.
 	Inputs map[string]string `yaml:"inputs,omitempty"`
 
-	// For atvremote and roon.
+	// For atvremote, roon and ambeo. For ambeo, Inputs maps to the input
+	// names of the soundbar, such as hdmi1.
 	Address string `yaml:"address,omitempty"`
 	Zone    string `yaml:"zone,omitempty"`
+
+	// Apps are the app tiles of the device on the apps page.
+	Apps []App `yaml:"apps,omitempty"`
 
 	// PowerTimeout is the most time from a power command to the observed
 	// state. Zero is 20 s.
@@ -69,6 +74,18 @@ type Scene struct {
 	ID     string `yaml:"id"`
 	Label  string `yaml:"label"`
 	Entity string `yaml:"entity"`
+}
+
+// App is an app tile: a tap opens the app on its device.
+type App struct {
+	ID    string `yaml:"id"`
+	Label string `yaml:"label"`
+	// Launch is an Android package name, such as
+	// com.google.android.youtube.tv, or a link that the device opens.
+	Launch string `yaml:"launch"`
+	// Color is the color of the tile, such as "#1ba1e2". Empty is the
+	// accent color.
+	Color string `yaml:"color,omitempty"`
 }
 
 // Activity is a target state of the room ([[activities]]).
@@ -87,6 +104,10 @@ type Activity struct {
 	Scene  string `yaml:"scene,omitempty"`
 	// Target is the state of each device, by device id.
 	Target map[string]Target `yaml:"target"`
+	// OnPlay is the state of devices when the Now device starts to play
+	// while the activity is active, such as the Shield off when music
+	// starts. Choosing the activity does not apply it.
+	OnPlay map[string]Target `yaml:"on_play,omitempty"`
 }
 
 // Target is the target state of one device in an activity.
@@ -165,7 +186,7 @@ func (c *Config) check() error {
 			if d.MediaPlayer == "" && d.Remote == "" {
 				bad("device %s: hass needs media_player or remote", id)
 			}
-		case "atvremote", "roon":
+		case "atvremote", "roon", "ambeo":
 			if d.Address == "" {
 				bad("device %s: %s needs address", id, d.Adapter)
 			}
@@ -175,6 +196,22 @@ func (c *Config) check() error {
 		case "fake":
 		default:
 			bad("device %s: unknown adapter %q", id, d.Adapter)
+		}
+		seen := map[string]bool{}
+		for i, a := range d.Apps {
+			if a.ID == "" || a.Launch == "" {
+				bad("device %s: app %d needs id and launch", id, i+1)
+			}
+			if seen[a.ID] {
+				bad("device %s: two apps with id %q", id, a.ID)
+			}
+			seen[a.ID] = true
+			if a.Color != "" && !isColor(a.Color) {
+				bad("device %s: app %s: color must be #rrggbb", id, a.ID)
+			}
+			if a.Label == "" {
+				d.Apps[i].Label = a.ID
+			}
 		}
 		if d.Label == "" {
 			d.Label = id
@@ -223,6 +260,20 @@ func (c *Config) check() error {
 				}
 			}
 		}
+		for id, t := range a.OnPlay {
+			if !c.hasDevice(id) {
+				bad("activity %s: on_play: no device %q", a.ID, id)
+			}
+			if t.Power != "" && t.Power != "on" && t.Power != "off" {
+				bad("activity %s: on_play: device %s: power must be on or off", a.ID, id)
+			}
+			if len(t.After) > 0 {
+				bad("activity %s: on_play: device %s: after is not allowed", a.ID, id)
+			}
+		}
+		if len(a.OnPlay) > 0 && a.Now == "" {
+			bad("activity %s: on_play needs a now device", a.ID)
+		}
 		if hasCycle(a.Target) {
 			bad("activity %s: the after lists make a cycle", a.ID)
 		}
@@ -231,6 +282,19 @@ func (c *Config) check() error {
 }
 
 func (c *Config) hasDevice(id string) bool { _, ok := c.Devices[id]; return ok }
+
+// isColor tells that s is #rrggbb.
+func isColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for _, r := range s[1:] {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
+			return false
+		}
+	}
+	return true
+}
 
 func (c *Config) hasScene(id string) bool {
 	for _, s := range c.Scenes {

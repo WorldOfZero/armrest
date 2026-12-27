@@ -108,6 +108,8 @@ type in struct {
 	V  string `json:"v"`
 	A  string `json:"a"`
 	ID string `json:"id"`
+	// Pos is the position of a seek, in seconds.
+	Pos float64 `json:"pos"`
 }
 
 func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
@@ -213,6 +215,10 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			done(s.Room.Fix())
 		case "scene":
 			s.Room.Scene(m.ID, done)
+		case "seek":
+			s.Room.Seek(m.Pos, done)
+		case "app":
+			s.Room.Launch(m.D, m.ID, done)
 		default:
 			done(errUnknown(m.T))
 		}
