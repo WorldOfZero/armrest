@@ -3,11 +3,17 @@
 //	armrest -config setup.yaml           serve the room of the setup file
 //	armrest -demo                        serve the demo room, with fake devices
 //	armrest pair -config setup.yaml ID   pair with an Android TV device
+//	armrest entities -url URL            list the Home Assistant entities for the setup file
+//
+// With -https, the server gets the certificate of its MagicDNS name from a
+// Tailscale sidecar (-tailscaled) and serves HTTPS on the tailnet and the LAN.
+// The plain -listen address then serves /healthz and sends the rest to HTTPS.
 package main
 
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"flag"
 	"fmt"
 	"log"
@@ -29,9 +35,11 @@ import (
 	"github.com/runewake2/armrest/internal/room"
 	"github.com/runewake2/armrest/internal/roon"
 	"github.com/runewake2/armrest/internal/server"
+	"github.com/runewake2/armrest/internal/tlscert"
 	"github.com/runewake2/armrest/internal/web"
 )
 
+// version is set at build time: -ldflags "-X main.version=..."
 var version = "dev"
 
 func main() {
@@ -39,10 +47,16 @@ func main() {
 		pair(os.Args[2:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "entities" {
+		entities(os.Args[2:])
+		return
+	}
 	cfgPath := flag.String("config", "", "the setup file")
 	demoMode := flag.Bool("demo", false, "serve the demo room with fake devices")
 	listen := flag.String("listen", ":8080", "the address to listen on")
 	stateDir := flag.String("state", "state", "the directory for tokens and certificates")
+	httpsAddr := flag.String("https", "", "the address for HTTPS with the Tailscale certificate, such as :443")
+	tsSocket := flag.String("tailscaled", "/var/run/tailscale/tailscaled.sock", "the LocalAPI socket of tailscaled, for -https")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -100,16 +114,92 @@ func main() {
 
 	app := web.Build()
 	s := &server.Server{Room: r, App: app, Version: version, Art: art, Logf: log.Printf}
-	srv := &http.Server{Addr: *listen, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	handler := s.Handler()
+	var servers []*http.Server
+	plain := handler
+	if *httpsAddr != "" {
+		certs := tlscert.New(*tsSocket)
+		// Wait for the sidecar: the certificate can take some seconds at the first start.
+		for {
+			lctx, cancel := context.WithTimeout(ctx, time.Minute)
+			err := certs.Load(lctx)
+			cancel()
+			if err == nil || ctx.Err() != nil {
+				break
+			}
+			log.Printf("waiting for the certificate: %v", err)
+			select {
+			case <-ctx.Done():
+			case <-time.After(5 * time.Second):
+			}
+		}
+		go certs.Keep(ctx, log.Printf)
+		domain, _ := certs.Domain(ctx)
+		servers = append(servers, &http.Server{Addr: *httpsAddr, Handler: handler, ReadHeaderTimeout: 10 * time.Second,
+			TLSConfig: &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}})
+		plain = toHTTPS(handler, domain)
+		log.Printf("https on %s as %s", *httpsAddr, domain)
+	}
+	servers = append(servers, &http.Server{Addr: *listen, Handler: plain, ReadHeaderTimeout: 10 * time.Second})
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		srv.Shutdown(sctx)
+		for _, srv := range servers {
+			srv.Shutdown(sctx)
+		}
 	}()
 	log.Printf("armrest %s (app %s) on %s", version, app.Version, *listen)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	errc := make(chan error, len(servers))
+	for _, srv := range servers {
+		go func() {
+			if srv.TLSConfig != nil {
+				errc <- srv.ListenAndServeTLS("", "")
+			} else {
+				errc <- srv.ListenAndServe()
+			}
+		}()
+	}
+	if err := <-errc; err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
+	}
+}
+
+// toHTTPS serves /healthz, and sends every other request to the HTTPS
+// address of the domain, so a typed http:// address still works.
+func toHTTPS(h http.Handler, domain string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			h.ServeHTTP(w, r)
+			return
+		}
+		http.Redirect(w, r, "https://"+domain+r.URL.RequestURI(), http.StatusMovedPermanently)
+	})
+}
+
+// entities lists the media players, remotes, and scenes of Home Assistant,
+// with the sources of each media player, to help write the setup file.
+func entities(args []string) {
+	fs := flag.NewFlagSet("entities", flag.ExitOnError)
+	base := fs.String("url", "", "the URL of Home Assistant, such as https://homeassistant.example.ts.net")
+	tokenEnv := fs.String("token-env", "ARMREST_HASS_TOKEN", "the environment variable with the token")
+	fs.Parse(args)
+	if *base == "" {
+		log.Fatal("usage: armrest entities -url <Home Assistant URL>   (the token is in $ARMREST_HASS_TOKEN)")
+	}
+	cfg := &config.Config{Hass: &config.Hass{URL: *base, TokenEnv: *tokenEnv}}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	list, err := hass.List(ctx, cfg.Hass.URL, os.Getenv(cfg.Hass.TokenEnv))
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, e := range list {
+		line := fmt.Sprintf("%s\t%s\t%s", e.ID, e.State, e.Name)
+		if len(e.Sources) > 0 {
+			line += "\tsources: " + strings.Join(e.Sources, ", ")
+		}
+		fmt.Println(line)
 	}
 }
 

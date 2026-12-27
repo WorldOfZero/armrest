@@ -1,15 +1,15 @@
 ---
 title: "Deploy Armrest on minerva"
-state: open
+state: in-progress
 resolution:
 priority: high
 effort: medium
 tags: [deploy]
 created: 2026-12-27
 closed:
-owner:
+owner: claude
 approver:
-bookmark:
+bookmark: samw/ai/first-slice
 workspaces: []
 metadata: {}
 deferred-from: "[[first-slice]]"
@@ -40,7 +40,7 @@ See [[deploy/README]]. The container joins the macvlan network of Roon with a fi
 
 ## Notes
 
-<Record progress, findings, and open questions here while the work continues.>
+2026-12-27: The stack is in the homelab repo (services/armrest, issue add-armrest-stack): LAN address 192.168.1.215, MAC 02:52:4f:4f:4e:04, tailnet node armrest with tag:media. The image workflow is .github/workflows/image.yml; the image built and ran the demo in Docker (17 MB). Waits for the repo WorldOfZero/armrest and the first push to main.
 
 ## Resolution
 

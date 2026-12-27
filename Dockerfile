@@ -11,10 +11,12 @@ ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+COPY VERSION ./
 COPY cmd/ cmd/
 COPY internal/ internal/
 RUN --mount=type=cache,target=/root/.cache/go-build \
-	CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/armrest ./cmd/armrest \
+	CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+	-ldflags="-s -w -X main.version=$(cat VERSION)" -o /out/armrest ./cmd/armrest \
 	&& mkdir /out/state
 
 FROM gcr.io/distroless/static-debian12:nonroot

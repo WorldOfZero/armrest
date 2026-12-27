@@ -67,7 +67,7 @@ Both would use the same WebSocket protocol as the web app, so the server needs n
 
 - The remote is used at home, so it is served on the LAN. The server has a LAN address (on the macvlan network, as the Roon services have).
 - Guests on the LAN must use it with no account and no tailnet ([[design-questions#Q3]]). The service worker needs HTTPS. The URL is the MagicDNS name of the server on the tailnet ([[design-questions#Q11]]), and the server serves the Tailscale certificate of that name.
-- The Go server joins the tailnet with `tsnet`, and gets the certificate from it (`GetCertificate`). It serves the same certificate on two listeners: the tailnet, and its LAN address. Tailscale renews the certificate.
+- The Go server gets the certificate from the tailscaled of its Tailscale sidecar, over the LocalAPI socket ([[0001-certificate-from-the-sidecar]]). It serves the same certificate on two listeners: the tailnet, and its LAN address. Tailscale renews the certificate.
 - Only the tailnet resolves a MagicDNS name. For a guest phone, the router has a local DNS record that points the same name to the LAN address of the server ([[design-questions#Q13]]). A phone on the tailnet gets the tailnet address, and it works too.
 - Risk: a phone that uses its own DNS does not see the local record. Examples are Android Private DNS with a fixed provider, and possibly iCloud Private Relay. Then the page does not load. *To verify* on one iPhone and one Android phone. The NFC tag cannot fix this, because it holds a name, not an address.
 - Use of the remote needs no sign-in. A change to the setup is a change to the setup file in git, not something the remote can do.

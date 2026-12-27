@@ -359,3 +359,54 @@ func writeJSON(ctx context.Context, conn *websocket.Conn, v any) error {
 	}
 	return conn.Write(ctx, websocket.MessageText, b)
 }
+
+// Listed is one entity, for the entities command.
+type Listed struct {
+	ID      string
+	Name    string
+	State   string
+	Sources []string
+}
+
+// List returns the media_player, remote, and scene entities, with the REST
+// API. It helps to write the setup file.
+func List(ctx context.Context, base, token string) ([]Listed, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(base, "/")+"/api/states", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("hass: %s", resp.Status)
+	}
+	var states []struct {
+		EntityID string `json:"entity_id"`
+		Entity
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&states); err != nil {
+		return nil, err
+	}
+	var out []Listed
+	for _, s := range states {
+		domain, _, _ := strings.Cut(s.EntityID, ".")
+		if domain != "media_player" && domain != "remote" && domain != "scene" {
+			continue
+		}
+		l := Listed{ID: s.EntityID, State: s.State}
+		l.Name, _ = s.Attributes["friendly_name"].(string)
+		if src, ok := s.Attributes["source_list"].([]any); ok {
+			for _, v := range src {
+				if str, ok := v.(string); ok {
+					l.Sources = append(l.Sources, str)
+				}
+			}
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}

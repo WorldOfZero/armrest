@@ -1,15 +1,15 @@
 ---
 title: "Serve HTTPS with the Tailscale certificate"
-state: open
+state: in-progress
 resolution:
 priority: high
 effort: medium
 tags: [server]
 created: 2026-12-27
 closed:
-owner:
+owner: claude
 approver:
-bookmark:
+bookmark: samw/ai/first-slice
 workspaces: []
 metadata: {}
 deferred-from: "[[first-slice]]"
@@ -22,7 +22,7 @@ remote:
 
 ## Summary
 
-Join the tailnet with tsnet and serve the MagicDNS certificate on the tailnet and on the LAN address, so the service worker works.
+Serve the MagicDNS certificate on the tailnet and on the LAN address, so the service worker works. The certificate comes from the Tailscale sidecar ([[0001-certificate-from-the-sidecar]]).
 
 ## Context
 
@@ -30,8 +30,8 @@ See [[clients#Network and access]] and [[design-questions#Q11]]. Without HTTPS, 
 
 ## Acceptance criteria
 
-- [ ] The server has a -tsnet flag that joins the tailnet and serves TLS with GetCertificate on both listeners.
-  check: `go test ./internal/server -run TestTLS`
+- [x] The server has a -https flag that gets the certificate from tailscaled and serves TLS with GetCertificate.
+  check: `go test ./internal/tlscert ./cmd/armrest`
 - [ ] A phone on the LAN without the tailnet opens https://<name>.<tailnet>.ts.net through the local DNS record.
 
 ## Out of scope
@@ -40,7 +40,7 @@ See [[clients#Network and access]] and [[design-questions#Q11]]. Without HTTPS, 
 
 ## Notes
 
-<Record progress, findings, and open questions here while the work continues.>
+- 2026-12-27: Changed from tsnet to the LocalAPI socket of the sidecar, because every stack on minerva has a sidecar ([[0001-certificate-from-the-sidecar]]). Built `internal/tlscert`, tested against a fake tailscaled. Not tested against a real tailscaled: the permission of TS_PERMIT_CERT_UID is to verify at the first deploy.
 
 ## Resolution
 
