@@ -131,13 +131,22 @@ func (r *Room) endHold(hk string) {
 }
 
 // Text sets the text of the focused field of the device.
-func (r *Room) Text(dev, text string, done func(error)) {
+// The phone sends the whole text, and the change from the text it sent
+// before: del characters deleted at the end, then ins added. A
+// TextEditor gets only the change.
+func (r *Room) Text(dev, text string, del int, ins string, done func(error)) {
 	dev = r.PadDevice(dev)
 	if _, ok := r.devs[dev].(device.Texter); !ok {
 		done(fmt.Errorf("%q cannot take text", dev))
 		return
 	}
 	r.do(dev, func(ctx context.Context, d device.Device) error {
+		if e, ok := d.(device.TextEditor); ok {
+			if del == 0 && ins == "" {
+				return nil
+			}
+			return e.EditText(ctx, del, ins)
+		}
 		return d.(device.Texter).SetText(ctx, text)
 	}, done)
 }
@@ -166,14 +175,62 @@ func (r *Room) Volume(a string, done func(error)) {
 	}, done)
 }
 
-// Media controls playback on the now-playing device of the activity.
+// SetVolume sets the level of the volume device. The last level wins: a
+// level that comes while a set waits or runs replaces the level of the
+// next set, so a long press never leaves sets in the queue.
+func (r *Room) SetVolume(level int, done func(error)) {
+	st := r.State()
+	if st.Volume == nil {
+		done(fmt.Errorf("no volume device"))
+		return
+	}
+	id := st.Volume.Device
+	if _, ok := r.devs[id].(device.VolumeSetter); !ok {
+		done(fmt.Errorf("%s does not set a level", id))
+		return
+	}
+	level = max(0, min(100, level))
+	r.mu.Lock()
+	r.vol[id] = level
+	if r.volBusy[id] {
+		r.mu.Unlock()
+		done(nil)
+		return
+	}
+	r.volBusy[id] = true
+	r.mu.Unlock()
+	r.setVolume(id, done)
+}
+
+// setVolume sends the level of r.vol[id], and again while it changes.
+func (r *Room) setVolume(id string, done func(error)) {
+	r.mu.Lock()
+	level := r.vol[id]
+	r.mu.Unlock()
+	r.do(id, func(ctx context.Context, d device.Device) error {
+		return d.(device.VolumeSetter).SetVolume(ctx, level)
+	}, func(err error) {
+		r.mu.Lock()
+		again := r.vol[id] != level
+		if !again {
+			r.volBusy[id] = false
+		}
+		r.mu.Unlock()
+		done(err)
+		if again {
+			r.setVolume(id, func(error) {})
+		}
+	})
+}
+
+// Media controls playback on the device that now shows.
 func (r *Room) Media(a device.Media, done func(error)) {
-	act := r.activity(r.State().Activity)
-	if act == nil || act.Now == "" {
+	now := r.State().Now
+	if now == nil {
 		done(fmt.Errorf("nothing plays"))
 		return
 	}
-	r.do(act.Now, func(ctx context.Context, d device.Device) error {
+	r.do(now.Device, func(ctx context.Context, d device.Device) error {
 		if m, ok := d.(device.Mediaer); ok {
 			return m.Media(ctx, a)
 		}
@@ -243,22 +300,23 @@ func (r *Room) Launch(dev, appID string, done func(error)) {
 	launch()
 }
 
-// Seek moves the position of what plays on the now-playing device of the
-// activity, in seconds from the start.
+// Seek moves the position of what plays on the device that now shows, in
+// seconds from the start.
 func (r *Room) Seek(seconds float64, done func(error)) {
-	act := r.activity(r.State().Activity)
-	if act == nil || act.Now == "" {
+	now := r.State().Now
+	if now == nil {
 		done(fmt.Errorf("nothing plays"))
 		return
 	}
+	id := now.Device
 	if seconds < 0 {
 		seconds = 0
 	}
-	r.do(act.Now, func(ctx context.Context, d device.Device) error {
+	r.do(id, func(ctx context.Context, d device.Device) error {
 		if s, ok := d.(device.Seeker); ok {
 			return s.Seek(ctx, seconds)
 		}
-		return fmt.Errorf("%s cannot seek", r.label(act.Now))
+		return fmt.Errorf("%s cannot seek", r.label(id))
 	}, done)
 }
 

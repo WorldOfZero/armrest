@@ -353,6 +353,56 @@ func (z *Zone) VolumeStep(ctx context.Context, up bool) error {
 	return first
 }
 
+// SetVolume sets the volume of the zone to level, 0 to 100, as the zone
+// shows it (the first output with a volume). The other outputs of the zone
+// move by the same amount, so the balance of the rooms stays (change_volume,
+// how absolute). An output with an incremental volume gets one step.
+func (z *Zone) SetVolume(ctx context.Context, level int) error {
+	outs, err := z.volumeOutputs()
+	if err != nil {
+		return err
+	}
+	shown := -1
+	for _, o := range outs {
+		if v := level0(o.Volume); v >= 0 {
+			shown = v
+			break
+		}
+	}
+	var first error
+	for _, o := range outs {
+		v := o.Volume
+		var body map[string]any
+		if own := level0(v); own >= 0 && shown >= 0 {
+			to := max(0, min(100, own+level-shown))
+			value := v.Min + float64(to)/100*(v.Max-v.Min)
+			if v.Step > 0 {
+				value = math.Round(value/v.Step) * v.Step
+			}
+			value = max(v.Min, min(v.Max, value))
+			body = map[string]any{"output_id": o.OutputID, "how": "absolute", "value": value}
+		} else {
+			step := 1
+			if level < shown {
+				step = -1
+			}
+			body = map[string]any{"output_id": o.OutputID, "how": "relative_step", "value": step}
+		}
+		if err := z.do(ctx, svcTransport+"/change_volume", body, nil); err != nil && first == nil {
+			first = fmt.Errorf("roon: change_volume of %q: %w", o.DisplayName, err)
+		}
+	}
+	return first
+}
+
+// level0 is the level of the volume, 0 to 100, or -1 for none.
+func level0(v *volume) int {
+	if l := level(v); l != nil {
+		return l.Level
+	}
+	return -1
+}
+
 // SetMute mutes or unmutes each output of the zone that has volume control
 // (mute, how mute or unmute). It returns an error at once when the Zone is
 // not connected.

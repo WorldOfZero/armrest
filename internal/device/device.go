@@ -39,6 +39,9 @@ type State struct {
 	// Text tells that a text field has the focus on the device, so the
 	// phone can open its keyboard.
 	TextField bool `json:"textField,omitempty"`
+	// TextAsks counts the times the device showed its keyboard: each new
+	// text field adds one, so the phone can open its keyboard each time.
+	TextAsks int `json:"textAsks,omitempty"`
 }
 
 // Volume is the volume of a device, 0 to 100.
@@ -123,6 +126,14 @@ type Texter interface {
 	SetText(ctx context.Context, text string) error
 }
 
+// TextEditor is a Texter that edits the field at its cursor: it deletes
+// del characters before the cursor, then inserts insert. A device that
+// inserts each text it gets (the Android TV Remote protocol) must get only
+// the change, not the whole text again.
+type TextEditor interface {
+	EditText(ctx context.Context, del int, insert string) error
+}
+
 // Powerer turns a device on and off.
 type Powerer interface {
 	SetPower(ctx context.Context, on bool) error
@@ -138,6 +149,13 @@ type Volumer interface {
 	// VolumeStep changes the volume by one step up or down.
 	VolumeStep(ctx context.Context, up bool) error
 	SetMute(ctx context.Context, muted bool) error
+}
+
+// VolumeSetter is a Volumer that sets a level, 0 to 100, at once. A set
+// of the level is better than steps: the last level wins, and steps that
+// wait do not move the volume after the press ends.
+type VolumeSetter interface {
+	SetVolume(ctx context.Context, level int) error
 }
 
 // Media is a transport action.

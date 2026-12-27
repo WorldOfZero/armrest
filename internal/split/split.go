@@ -61,6 +61,16 @@ func (d *Device) CanHold() bool {
 }
 
 // SetText goes to the main device.
+// EditText edits the text of the main device. A main device that only sets
+// the whole text gets the edit as keys and text: it does not happen, as
+// only atvremote is a main device.
+func (d *Device) EditText(ctx context.Context, del int, insert string) error {
+	if m, ok := d.main.(device.TextEditor); ok {
+		return m.EditText(ctx, del, insert)
+	}
+	return fmt.Errorf("%s: no text edit", d.ID())
+}
+
 func (d *Device) SetText(ctx context.Context, text string) error {
 	if m, ok := d.main.(device.Texter); ok {
 		return m.SetText(ctx, text)

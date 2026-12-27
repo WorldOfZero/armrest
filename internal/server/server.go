@@ -111,8 +111,12 @@ type in struct {
 	V  string `json:"v"`
 	A  string `json:"a"`
 	ID string `json:"id"`
-	// Pos is the position of a seek, in seconds.
+	// Pos is the position of a seek, in seconds, or a volume level.
 	Pos float64 `json:"pos"`
+	// Del and Ins are the change of a text: del characters deleted at
+	// the end, then ins added.
+	Del int    `json:"del"`
+	Ins string `json:"ins"`
 }
 
 func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
@@ -209,9 +213,13 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		case "k":
 			s.Room.Key(m.D, device.Key(m.K), m.P, done)
 		case "txt":
-			s.Room.Text(m.D, m.V, done)
+			s.Room.Text(m.D, m.V, m.Del, m.Ins, done)
 		case "vol":
-			s.Room.Volume(m.A, done)
+			if m.A == "set" {
+				s.Room.SetVolume(int(m.Pos), done)
+			} else {
+				s.Room.Volume(m.A, done)
+			}
 		case "media":
 			s.Room.Media(device.Media(m.A), done)
 		case "act":

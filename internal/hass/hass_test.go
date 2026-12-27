@@ -12,6 +12,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/runewake2/armrest/internal/config"
 	"github.com/runewake2/armrest/internal/device"
+	"github.com/runewake2/armrest/internal/jellyfin"
 )
 
 // fakeHA is a Home Assistant WebSocket API with one soundbar.
@@ -235,4 +236,36 @@ func (f *fakeHA) waitCalls(t *testing.T, n int) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	t.Fatalf("fewer than %d calls", n)
+}
+
+// TestJellyfinNowPlaying: while the Jellyfin client of the device plays,
+// what plays comes from Jellyfin, with its art and position.
+func TestJellyfinNowPlaying(t *testing.T) {
+	jsrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[{"Id":"s1","DeviceName":"SHIELD","Client":"Moonfin","NowPlayingItem":{"Id":"m1","Name":"Arrival","Type":"Movie","ProductionYear":2016,"RunTimeTicks":69600000000,"ImageTags":{"Primary":"p1"}},"PlayState":{"PositionTicks":12000000000,"IsPaused":true}}]`))
+	}))
+	defer jsrv.Close()
+	f := &fakeHA{push: make(chan map[string]any, 4)}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	c := NewClient(srv.URL, "tok", t.Logf)
+	d := NewDevice("shield", config.Device{MediaPlayer: "media_player.bar"}, c)
+	jf := jellyfin.New(jsrv.URL, "k", "shield", t.Logf)
+	d.SetJellyfin(jf)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+	go d.Run(ctx, func() {})
+	go jf.Run(ctx)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if n := d.State().Now; n != nil && n.Title == "Arrival" {
+			if n.Subtitle != "2016" || n.Playing || n.Position != 1200 || n.Art != "/art/jellyfin/m1/p1" {
+				t.Errorf("now = %+v", n)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("now = %+v", d.State().Now)
 }

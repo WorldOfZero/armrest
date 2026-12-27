@@ -18,6 +18,7 @@ type Config struct {
 	Room       Room              `yaml:"room"`
 	Hass       *Hass             `yaml:"hass,omitempty"`
 	YouTube    *YouTube          `yaml:"youtube,omitempty"`
+	Jellyfin   *Jellyfin         `yaml:"jellyfin,omitempty"`
 	Devices    map[string]Device `yaml:"devices"`
 	Scenes     []Scene           `yaml:"scenes,omitempty"`
 	Controls   []Control         `yaml:"controls,omitempty"`
@@ -37,6 +38,19 @@ type Hass struct {
 	URL string `yaml:"url"`
 	// TokenEnv is the environment variable with the long-lived token.
 	TokenEnv string `yaml:"token_env"`
+}
+
+// Jellyfin is the Jellyfin server, for what plays on a Jellyfin client of
+// a device (Moonfin on the Shield): the title, the position, and the art.
+type Jellyfin struct {
+	URL string `yaml:"url"`
+	// KeyEnv is the environment variable with the API key.
+	KeyEnv string `yaml:"key_env"`
+	// Device is the id of the device of the room that runs the client.
+	Device string `yaml:"device"`
+	// Match is a part of the device name or the client name of the
+	// session in Jellyfin, such as "SHIELD"; empty is any session.
+	Match string `yaml:"match,omitempty"`
 }
 
 // YouTube is the YouTube Data API, to find the thumbnail of a video that
@@ -292,6 +306,13 @@ func (c *Config) check() error {
 	}
 	if c.YouTube != nil && c.YouTube.KeyEnv == "" {
 		bad("youtube needs key_env")
+	}
+	if j := c.Jellyfin; j != nil {
+		if j.URL == "" || j.KeyEnv == "" || j.Device == "" {
+			bad("jellyfin needs url, key_env and device")
+		} else if _, ok := c.Devices[j.Device]; !ok {
+			bad("jellyfin: no device %q", j.Device)
+		}
 	}
 	if needHass && (c.Hass == nil || c.Hass.URL == "") {
 		bad("hass.url is needed by a device, a scene or a control")

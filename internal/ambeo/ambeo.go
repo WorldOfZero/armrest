@@ -347,6 +347,20 @@ func (d *Device) VolumeStep(ctx context.Context, up bool) error {
 	return d.set(ctx, pathVolume, "i32_", v)
 }
 
+// SetVolume sets the level. It shows at once; the event of the soundbar
+// then confirms it.
+func (d *Device) SetVolume(ctx context.Context, level int) error {
+	if err := d.ready(); err != nil {
+		return err
+	}
+	v := max(0, min(100, level))
+	d.mu.Lock()
+	d.volume = v
+	d.mu.Unlock()
+	d.notify()
+	return d.set(ctx, pathVolume, "i32_", v)
+}
+
 // SetMute mutes or unmutes.
 func (d *Device) SetMute(ctx context.Context, muted bool) error {
 	if err := d.ready(); err != nil {

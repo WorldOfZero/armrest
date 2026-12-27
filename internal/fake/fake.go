@@ -26,6 +26,7 @@ type Device struct {
 	st      device.State
 	changed func()
 	text    string
+	sets    int // SetVolume calls
 	keys    []string
 	clock   func() time.Time
 }
@@ -142,6 +143,25 @@ func (d *Device) SetText(ctx context.Context, text string) error {
 	return nil
 }
 
+// EditText deletes del characters at the end of the text, then adds
+// insert, as a field with the cursor at its end does.
+func (d *Device) EditText(ctx context.Context, del int, insert string) error {
+	if err := d.online(); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	r := []rune(d.text)
+	d.text = string(r[:max(0, len(r)-del)]) + insert
+	d.mu.Unlock()
+	return nil
+}
+
+// AskText acts as a device that shows its keyboard: a text field has the
+// focus.
+func (d *Device) AskText() {
+	d.later(0, func(s *device.State) { s.TextField = true; s.TextAsks++ })
+}
+
 // SetPower turns the device on or off. A projector warms up first.
 func (d *Device) SetPower(ctx context.Context, on bool) error {
 	if err := d.online(); err != nil {
@@ -170,6 +190,37 @@ func (d *Device) SetInput(ctx context.Context, input string) error {
 	}
 	d.later(d.Delay, func(s *device.State) { s.Input = input })
 	return nil
+}
+
+// SetVolume sets the level.
+func (d *Device) SetVolume(ctx context.Context, level int) error {
+	if err := d.online(); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	d.sets++
+	n := d.sets
+	d.mu.Unlock()
+	d.later(d.Delay/2, func(s *device.State) {
+		// The timers can end out of order: only the last set counts.
+		// Set holds d.mu.
+		if n != d.sets {
+			return
+		}
+		if s.Volume == nil {
+			s.Volume = &device.Volume{}
+		}
+		s.Volume.Level = max(0, min(100, level))
+		s.Volume.Muted = false
+	})
+	return nil
+}
+
+// VolumeSets is the number of SetVolume calls.
+func (d *Device) VolumeSets() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.sets
 }
 
 // VolumeStep changes the volume by 1.

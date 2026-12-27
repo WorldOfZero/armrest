@@ -40,6 +40,8 @@ Home Assistant and the Android TV Remote protocol give little now-playing data f
 
 2026-12-27: Moonfin is the Jellyfin client on the Shield (org.moonfin.androidtv), so the Sessions API covers it too: NowPlayingItem has the id for /Items/{id}/Images/Primary. Needs the URL of the Jellyfin server and an API key. Crunchyroll has no public API for this; it keeps the app tile as its picture.
 
+2026-12-27: Built internal/jellyfin: it polls /Sessions every 2 s with the API key, matches the session of the Shield by device or client name (match), and gives the title (series, s1 e3 · name; film and year; track and artists), the position, and the art through /art/jellyfin/<item>/<tag>. A seek goes to Sessions/<id>/Playing/Seek. The hass now device of the Shield takes it while it plays. Tested against a fake server only. The homelab setup reaches Jellyfin over the tailnet; it needs ARMREST_JELLYFIN_KEY and a policy rule for tag:media. To close: check it with Moonfin on the real Shield.
+
 ## Resolution
 
 <Complete this section when you close the issue.

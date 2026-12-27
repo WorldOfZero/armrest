@@ -11,6 +11,7 @@ import (
 
 	"github.com/runewake2/armrest/internal/config"
 	"github.com/runewake2/armrest/internal/device"
+	"github.com/runewake2/armrest/internal/jellyfin"
 	"github.com/runewake2/armrest/internal/youtube"
 )
 
@@ -43,10 +44,16 @@ type Device struct {
 	// yt finds the thumbnail of a YouTube video that has no picture. Nil
 	// finds none.
 	yt *youtube.Finder
+	jf *jellyfin.Watcher
 }
 
 // SetYouTube sets the finder of YouTube thumbnails. Call it before Run.
 func (d *Device) SetYouTube(f *youtube.Finder) { d.yt = f }
+
+// SetJellyfin sets the watcher of the Jellyfin client of the device:
+// while it plays, what plays comes from Jellyfin, and a seek goes to it.
+// Call it before Run.
+func (d *Device) SetJellyfin(w *jellyfin.Watcher) { d.jf = w }
 
 // NewDevice returns the device with id and its setup. It watches its
 // entities on c.
@@ -66,6 +73,9 @@ func (d *Device) Run(ctx context.Context, changed func()) {
 	d.mu.Lock()
 	d.changed = changed
 	d.mu.Unlock()
+	if d.jf != nil {
+		d.jf.Watch(changed)
+	}
 	for _, e := range []string{d.cfg.MediaPlayer, d.cfg.Remote, d.cfg.NowPlayer} {
 		if e != "" {
 			d.c.Watch(e, changed)
@@ -75,8 +85,18 @@ func (d *Device) Run(ctx context.Context, changed func()) {
 	<-ctx.Done()
 }
 
-// State maps the entities to the state of the device.
+// State maps the entities to the state of the device. While the Jellyfin
+// client of the device plays, what plays comes from Jellyfin: the device
+// plays, so it is on, whatever Cast says.
 func (d *Device) State() device.State {
+	s := d.entityState()
+	if n := d.jf.Now(); n != nil {
+		s.Now, s.Online = n, true
+	}
+	return s
+}
+
+func (d *Device) entityState() device.State {
 	var s device.State
 	if !d.c.Online() {
 		return s
@@ -316,6 +336,11 @@ func (d *Device) VolumeStep(ctx context.Context, up bool) error {
 	return d.c.Fire(ctx, "media_player", svc, d.cfg.MediaPlayer, nil)
 }
 
+// SetVolume sets the level (volume_set).
+func (d *Device) SetVolume(ctx context.Context, level int) error {
+	return d.c.Fire(ctx, "media_player", "volume_set", d.cfg.MediaPlayer, map[string]any{"volume_level": float64(max(0, min(100, level))) / 100})
+}
+
 // SetMute mutes or unmutes.
 func (d *Device) SetMute(ctx context.Context, muted bool) error {
 	return d.c.Service(ctx, "media_player", "volume_mute", d.cfg.MediaPlayer, map[string]any{"is_volume_muted": muted})
@@ -341,6 +366,9 @@ func (d *Device) Launch(ctx context.Context, target string) error {
 // Seek moves the position, on the now_player entity when there is one:
 // it is the entity that knows the position.
 func (d *Device) Seek(ctx context.Context, seconds float64) error {
+	if d.jf.Playing() {
+		return d.jf.Seek(ctx, seconds)
+	}
 	e := d.cfg.NowPlayer
 	if e == "" {
 		e = d.cfg.MediaPlayer

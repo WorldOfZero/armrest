@@ -426,3 +426,113 @@ func TestControlOfManyBlinds(t *testing.T) {
 		}
 	}
 }
+
+// TestPadAsksForText: a keyboard on the pad device shows in the state, so
+// the phone opens its keyboard.
+func TestPadAsksForText(t *testing.T) {
+	g := newRig(t)
+	if err := g.room.Start("shield"); err != nil {
+		t.Fatal(err)
+	}
+	g.waitIdle(t)
+	g.devs["shield"].AskText()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if p := g.room.State().Pad; p != nil && p.Field && p.Asks == 1 {
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("pad = %+v", g.room.State().Pad)
+}
+
+// TestSetVolumeLastWins: a fast run of levels, as a held volume button
+// sends them, ends at the last level, with fewer sets than levels while
+// the device is slow, and no set after the last.
+func TestSetVolumeLastWins(t *testing.T) {
+	g := newRig(t)
+	g.room.Start("shield")
+	g.waitIdle(t)
+	if !g.room.State().Volume.Settable {
+		t.Fatal("the soundbar does not show as settable")
+	}
+	// The device is slow: each set waits behind a slow job.
+	g.room.do("soundbar", func(ctx context.Context, d device.Device) error {
+		time.Sleep(50 * time.Millisecond)
+		return nil
+	}, nil)
+	for l := 34; l <= 60; l++ {
+		g.room.SetVolume(l, func(error) {})
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && g.devs["soundbar"].State().Volume.Level != 60 {
+		time.Sleep(2 * time.Millisecond)
+	}
+	if v := g.devs["soundbar"].State().Volume.Level; v != 60 {
+		t.Fatalf("level = %d, want 60", v)
+	}
+	if n := g.devs["soundbar"].VolumeSets(); n > 2 {
+		t.Errorf("sets = %d, want at most 2 for 27 levels", n)
+	}
+	time.Sleep(30 * time.Millisecond)
+	if v := g.devs["soundbar"].State().Volume.Level; v != 60 {
+		t.Errorf("level moved after the last set: %d", v)
+	}
+}
+
+// TestTextSendsTheChange: the phone sends the change of each input, and
+// the device gets only the change, so no letter is typed twice.
+func TestTextSendsTheChange(t *testing.T) {
+	g := newRig(t)
+	g.room.Start("shield")
+	g.waitIdle(t)
+	steps := []struct {
+		full string
+		del  int
+		ins  string
+	}{{"s", 0, "s"}, {"st", 0, "t"}, {"str", 0, "r"}, {"st", 1, ""}, {"stu", 0, "u"}}
+	for _, st := range steps {
+		errc := make(chan error, 1)
+		g.room.Text("", st.full, st.del, st.ins, func(err error) { errc <- err })
+		if err := <-errc; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := g.devs["shield"].Text(); got != "stu" {
+		t.Errorf("text = %q, want stu", got)
+	}
+}
+
+// TestNowFallsBack: the Shield is on and plays nothing, and the soundbar
+// plays (music started from its own app): now shows the soundbar, and
+// play-pause goes to it.
+func TestNowFallsBack(t *testing.T) {
+	g := newRig(t)
+	g.room.Start("shield")
+	g.waitIdle(t)
+	g.devs["shield"].Set(func(s *device.State) { s.Now = nil })
+	g.devs["soundbar"].Set(func(s *device.State) {
+		s.Now = &device.NowPlaying{Title: "Blue in Green", Playing: true, Since: time.Now()}
+	})
+	n := g.room.State().Now
+	if n == nil || n.Device != "soundbar" || n.Title != "Blue in Green" {
+		t.Fatalf("now = %+v, want the soundbar", n)
+	}
+	errc := make(chan error, 1)
+	g.room.Media(device.MediaPlayPause, func(err error) { errc <- err })
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && g.devs["soundbar"].State().Now.Playing {
+		time.Sleep(2 * time.Millisecond)
+	}
+	if g.devs["soundbar"].State().Now.Playing {
+		t.Error("play-pause did not reach the soundbar")
+	}
+	// When the Shield plays again, now shows the Shield.
+	g.devs["shield"].Set(func(s *device.State) { s.Now = &device.NowPlaying{Title: "Film", Playing: true, Since: time.Now()} })
+	if n := g.room.State().Now; n == nil || n.Device != "shield" {
+		t.Errorf("now = %+v, want the shield", n)
+	}
+}

@@ -451,6 +451,12 @@ func TestShieldSession(t *testing.T) {
 	if st.App != "com.netflix.ninja" || st.Volume == nil || st.Volume.Level != 40 || st.Volume.Muted {
 		t.Errorf("state %+v, volume %+v", st, st.Volume)
 	}
+	if st.TextAsks != 1 {
+		t.Errorf("text asks = %d, want 1", st.TextAsks)
+	}
+	// A second keyboard of the device asks again.
+	f.write((&remoteMessage{ImeShowRequest: &remoteImeShowRequest{TextFieldStatus: &remoteTextFieldStatus{CounterField: 5}}}).marshal())
+	waitFor(t, "a second ask", func() bool { return s.State().TextAsks == 2 })
 
 	// Keys: each key is one frame with the right direction.
 	presses := []struct {
@@ -480,9 +486,23 @@ func TestShieldSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := f.readRemote()
-	want := textMessage(11, 4, "stranger")
+	want := textMessage(11, 5, "stranger") // the field of the second show request
 	if !reflect.DeepEqual(m, want) {
 		t.Errorf("text: got %+v", m.ImeBatchEdit)
+	}
+
+	// An edit: two deletes (KEYCODE_DEL, a short press each), then only
+	// the new letters. "stranger" to "strangest".
+	if err := s.EditText(ctx, 2, "est"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if m := f.readRemote(); m.KeyInject == nil || m.KeyInject.KeyCode != 67 || m.KeyInject.Direction != directionShort {
+			t.Fatalf("delete %d: got %+v", i, m)
+		}
+	}
+	if m := f.readRemote(); !reflect.DeepEqual(m, textMessage(11, 5, "est")) {
+		t.Errorf("edit: got %+v", m.ImeBatchEdit)
 	}
 
 	// Power: on is already on, so nothing goes out. Off sends SLEEP.

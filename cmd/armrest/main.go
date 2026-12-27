@@ -33,6 +33,7 @@ import (
 	"github.com/runewake2/armrest/internal/device"
 	"github.com/runewake2/armrest/internal/fake"
 	"github.com/runewake2/armrest/internal/hass"
+	"github.com/runewake2/armrest/internal/jellyfin"
 	"github.com/runewake2/armrest/internal/room"
 	"github.com/runewake2/armrest/internal/roon"
 	"github.com/runewake2/armrest/internal/server"
@@ -100,12 +101,29 @@ func main() {
 				log.Printf("youtube: no key in $%s: no thumbnails for YouTube", cfg.YouTube.KeyEnv)
 			}
 		}
+		var jf *jellyfin.Watcher
+		jfFor := func(id string) *jellyfin.Watcher {
+			if cfg.Jellyfin != nil && cfg.Jellyfin.Device == id {
+				return jf
+			}
+			return nil
+		}
+		if j := cfg.Jellyfin; j != nil {
+			if key := os.Getenv(j.KeyEnv); key != "" {
+				jf = jellyfin.New(j.URL, key, j.Match, log.Printf)
+				go jf.Run(ctx)
+				art["jellyfin"] = jf.Image
+			} else {
+				log.Printf("jellyfin: no key in $%s: no Jellyfin playback", j.KeyEnv)
+			}
+		}
 		devs := map[string]device.Device{}
 		for id, d := range cfg.Devices {
 			switch d.Adapter {
 			case "hass":
 				hd := hass.NewDevice(id, d, hc)
 				hd.SetYouTube(yt)
+				hd.SetJellyfin(jfFor(id))
 				devs[id] = hd
 			case "atvremote":
 				sh := atvremote.New(id, d.Address, filepath.Join(*stateDir, id), log.Printf)
@@ -114,7 +132,10 @@ func main() {
 					// Keys on the LAN; what plays now from Home Assistant.
 					now := hass.NewDevice(id, config.Device{Kind: d.Kind, MediaPlayer: d.NowPlayer, NowPlayer: d.NowPlayer}, hc)
 					now.SetYouTube(yt)
+					now.SetJellyfin(jfFor(id))
 					devs[id] = split.New(sh, now)
+				} else if jfFor(id) != nil {
+					log.Printf("jellyfin: %s needs now_player and hass: no Jellyfin playback", id)
 				}
 			case "roon":
 				z := roon.New(id, d.Address, d.Zone, filepath.Join(*stateDir, id), log.Printf)

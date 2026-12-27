@@ -6,7 +6,7 @@
   const app = $("#app"), pagesEl = $("#pages"), nav = $("#pivots"), prog = $("#progress");
   // The pages, in the order of the ring. "apps" shows only when a device
   // has apps.
-  const ALL_PAGES = ["watch", "pad", "apps", "now", "room"];
+  const ALL_PAGES = ["watch", "pad", "now", "apps", "room"];
   let PAGES = ALL_PAGES.slice();
   // The glyphs of the app tiles: white outlines, as the tiles of Windows
   // Phone 7. The names are config.Icons.
@@ -103,6 +103,7 @@
         update(m.app);
       } else if (m.t === "state") {
         state = m.s;
+        watchAsks(state);
         app.classList.remove("stale");
         if (!touched && !saved) go(openingPage(state), true);
         render();
@@ -209,20 +210,64 @@
     if (b && Math.abs(e.clientX - nx) < 10) { touched = true; go(b.dataset.p, false, "fwd"); }
   });
 
-  // A horizontal swipe anywhere but the pad area, the text field, and the
-  // volume changes the page. On the pad page, the headers take the swipe.
-  let sx = null, sy = 0;
+  // A horizontal pull moves the page with the finger: past a quarter of
+  // the width, or a flick, it goes to the next page, else it springs back.
+  // A pull starts anywhere but the pad area, the text field, the volume,
+  // the seek bar, and the round buttons, which act on finger down; on the
+  // pad page that leaves the headers and the line of what plays.
+  let drag = null, dragEnd = 0;
+  const NOSTART = "#surface, #text, #vol, #bar, .ib";
+  function dragEls() { return [$("#p-" + page), nav]; }
   app.addEventListener("pointerdown", (e) => {
-    sx = e.target.closest("#surface, #text, #vol, #bar") ? null : e.clientX; sy = e.clientY;
+    drag = e.target.closest(NOSTART) ? null : { x: e.clientX, y: e.clientY, t: Date.now(), on: false, dx: 0 };
   });
-  app.addEventListener("pointerup", (e) => {
-    if (sx === null) return;
-    const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) {
-      const i = PAGES.indexOf(page);
-      go(PAGES[(i + (dx < 0 ? 1 : PAGES.length - 1)) % PAGES.length], false, dx < 0 ? "fwd" : "back");
+  app.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+      if (Math.abs(dx) < 12 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+      drag.on = true;
+      untilt();
+      dragEls().forEach((el) => { el.classList.remove("fwd", "back"); el.style.transition = "none"; });
     }
+    drag.dx = dx;
+    const w = app.clientWidth;
+    dragEls().forEach((el) => { el.style.transform = `translateX(${dx}px)`; el.style.opacity = 1 - Math.min(.6, Math.abs(dx) / w); });
   });
+  function endDrag(commit) {
+    const d = drag; drag = null;
+    if (!d || !d.on) return;
+    dragEnd = Date.now();
+    const w = app.clientWidth, v = Math.abs(d.dx) / Math.max(1, Date.now() - d.t);
+    const next = commit && (Math.abs(d.dx) > w / 4 || (v > .5 && Math.abs(d.dx) > 40));
+    dragEls().forEach((el) => { el.style.transition = next ? "none" : "transform .15s, opacity .15s"; el.style.transform = ""; el.style.opacity = ""; });
+    setTimeout(() => dragEls().forEach((el) => { el.style.transition = ""; }), 160);
+    if (next) {
+      const i = PAGES.indexOf(page);
+      go(PAGES[(i + (d.dx < 0 ? 1 : PAGES.length - 1)) % PAGES.length], false, d.dx < 0 ? "fwd" : "back");
+    }
+  }
+  app.addEventListener("pointerup", () => endDrag(true));
+  app.addEventListener("pointercancel", () => endDrag(false));
+  const dragging = () => (drag && drag.on) || Date.now() - dragEnd < 300;
+
+  // The tilt of Metro: a pressed tile leans toward the finger, in the same
+  // frame, and comes back when the finger lifts.
+  let tilted = null;
+  function tilt(el, e) {
+    const r = el.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5;
+    const k = Math.min(1, 160 / r.width); // a wide row leans less
+    el.style.transition = "none";
+    el.style.transform = `perspective(700px) rotateX(${(-py * 14 * k).toFixed(1)}deg) rotateY(${(px * 14 * k).toFixed(1)}deg) scale(.97)`;
+    tilted = el;
+  }
+  function untilt() {
+    if (!tilted) return;
+    const el = tilted; tilted = null;
+    el.style.transition = "transform .12s"; el.style.transform = "";
+  }
 
   // ---- The pad: tap selects, a swipe moves at once and holds. ----
   const surface = $("#surface"), dot = $("#dot");
@@ -272,12 +317,42 @@
   // ---- Type: the phone keyboard types on the screen. ----
   const text = $("#text");
   $("#typebtn").addEventListener("click", () => {
-    text.classList.add("on"); text.value = ""; text.focus();
+    text.classList.add("on"); text.value = ""; typed = ""; text.focus();
   });
-  text.addEventListener("input", () => send({ t: "txt", v: text.value }));
+  // The device inserts what it gets, so the phone sends the change from
+  // what it sent before: letters deleted at the end, then letters added.
+  // An edit in the middle deletes back to it and types the rest again.
+  let typed = "";
+  text.addEventListener("input", () => {
+    const now = [...text.value], was = [...typed];
+    let p = 0;
+    while (p < now.length && p < was.length && now[p] === was[p]) p++;
+    typed = text.value;
+    send({ t: "txt", v: text.value, del: was.length - p, ins: now.slice(p).join("") });
+  });
   text.addEventListener("keydown", (e) => { if (e.key === "Enter") { send({ t: "k", k: "select", p: "tap" }); text.blur(); } });
   text.addEventListener("blur", hideText);
-  function hideText() { text.classList.remove("on"); }
+  function hideText() { text.classList.remove("on", "ask"); }
+
+  // When the pad device shows its keyboard (a search field on the Shield),
+  // the phone opens its own: the field shows on the pad, and it gets the
+  // focus. A phone shows its keyboard for a focus soon after a tap (Chrome
+  // on Android: the tap on select that opened the field); else, as on an
+  // iPhone, the field shows and one tap on it opens the keyboard.
+  let asks = null; // the asks of the last state; null before the first
+  function watchAsks(s) {
+    const p = s.pad, a = p ? p.asks || 0 : 0;
+    if (asks !== null && a > asks && p.text) askText();
+    asks = a;
+    if (p && !p.field && document.activeElement !== text) hideText();
+  }
+  function askText() {
+    if (page !== "pad") go("pad");
+    text.value = ""; typed = "";
+    text.classList.add("on", "ask");
+    text.focus();
+    setTimeout(() => text.classList.remove("ask"), 1500);
+  }
 
   // ---- Volume, on every page. A hold repeats. ----
   // Physical keys: a D-pad, a keyboard or a remote on the phone. Arrows
@@ -313,24 +388,92 @@
     for (const k in held) { clearInterval(held[k]); delete held[k]; send({ t: "k", k, p: "up" }); }
   });
 
-  let volGuess = null;
-  document.querySelectorAll("[data-v]").forEach((b) => press(b, () => {
-    const a = b.dataset.v;
-    if (state && state.volume && a !== "mute") {
-      volGuess = Math.max(0, Math.min(100, (volGuess ?? state.volume.level) + (a === "up" ? 1 : -1)));
-      drawVolume();
+  // The volume the phone asks for. It stays until the device reports it,
+  // or 2 s after the last press: a report of an older level does not move
+  // the number back. A device that sets a level gets the level ("set"),
+  // and the server sends only the last one; a hold goes faster after 1 s.
+  let volGuess = null, volAt = 0, volHeld = 0;
+  document.querySelectorAll("[data-v]:not(#vlevel)").forEach((b) => press(b, (e) => {
+    const a = b.dataset.v, v = state && state.volume;
+    if (!v) { send({ t: "vol", a }, b); return; }
+    const now = Date.now();
+    volHeld = now - volAt < 300 ? volHeld + 1 : 0;
+    const step = volHeld > 6 ? 2 : 1;
+    volGuess = Math.max(0, Math.min(100, (volGuess ?? v.level) + (a === "up" ? step : -step)));
+    volAt = now;
+    drawVolume();
+    if (v.settable) send({ t: "vol", a: "set", pos: volGuess }, b);
+    else send({ t: "vol", a }, b);
+  }, { repeat: 150 }));
+
+  // The number: a tap mutes, and a drag sets the level, one step for each
+  // 6 px left or right. It inverts while the finger is on it.
+  const vl = $("#vlevel");
+  let vd = null;
+  vl.addEventListener("pointerdown", (e) => {
+    touched = true;
+    vl.setPointerCapture(e.pointerId);
+    vl.classList.add("down");
+    vd = { x: e.clientX, on: false, from: null };
+  });
+  vl.addEventListener("pointermove", (e) => {
+    const v = state && state.volume;
+    if (!vd || !v || v.muted) return;
+    const dx = e.clientX - vd.x;
+    if (!vd.on) {
+      if (Math.abs(dx) < 10) return;
+      vd.on = true; vd.from = volGuess ?? v.level; vd.x = e.clientX;
+      return;
     }
-    send({ t: "vol", a }, b);
-  }, { repeat: b.dataset.v === "mute" ? 0 : 150 }));
+    const want = Math.max(0, Math.min(100, vd.from + Math.round(dx / 6)));
+    const was = volGuess ?? v.level;
+    if (want === was) return;
+    volGuess = want; volAt = Date.now();
+    drawVolume();
+    if (v.settable) send({ t: "vol", a: "set", pos: want });
+    else for (let i = 0; i < Math.abs(want - was); i++) send({ t: "vol", a: want > was ? "up" : "down" });
+  });
+  const vEnd = (cancel) => {
+    vl.classList.remove("down");
+    const d = vd; vd = null;
+    if (!d || cancel) return;
+    if (!d.on) { vibrate(8); send({ t: "vol", a: "mute" }, vl); }
+  };
+  vl.addEventListener("pointerup", () => vEnd(false));
+  vl.addEventListener("pointercancel", () => vEnd(true));
+  // keepGuess tells whether the guess stays after a new state.
+  function keepGuess(v) {
+    if (volGuess === null || !v) return false;
+    if (Date.now() - volAt > 2000) return false;
+    return !(v.level === volGuess && Date.now() - volAt > 400);
+  }
 
   // ---- Delegated presses of the drawn pages. ----
   function delegate(root) {
+    // A round button acts on finger down, and inverts. A tile or a row of
+    // watch tilts, and acts on the tap: when the finger lifts on it with
+    // no pull, so a pull that starts on a tile does not open it.
+    let tap = null;
     root.addEventListener("pointerdown", (e) => {
       const el = e.target.closest("[data-a]");
       if (!el) return;
       touched = true;
+      if (el.matches(".tile, .act")) { tilt(el, e); tap = { el, x: e.clientX, y: e.clientY }; return; }
       el.classList.add("down");
-      setTimeout(() => el.classList.remove("down"), 120);
+      const up = () => { el.classList.remove("down"); for (const ev of ["pointerup", "pointercancel", "pointerleave"]) el.removeEventListener(ev, up); };
+      for (const ev of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(ev, up);
+      setTimeout(up, 1500);
+      act(el);
+    });
+    root.addEventListener("pointerup", (e) => {
+      const tp = tap; tap = null;
+      untilt();
+      if (!tp || dragging() || Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 14) return;
+      if (e.target.closest("[data-a]") !== tp.el) return;
+      act(tp.el);
+    });
+    root.addEventListener("pointercancel", () => { tap = null; untilt(); });
+    function act(el) {
       vibrate(8);
       const [t, id] = el.dataset.a.split(":");
       if (t === "act") {
@@ -358,11 +501,18 @@
         send({ t: "app", d, id: a }, el);
         go("pad");
       }
-    });
+    }
   }
   [$("#p-watch"), $("#p-apps"), $("#p-now"), $("#p-room"), prog].forEach(delegate);
   // A click, not a pointerdown: a swipe that starts on the strip changes the page.
-  $("#target").addEventListener("click", (e) => { if (e.target.closest(".np")) go("now"); });
+  // Only a tap that starts on the line: the click that follows a tap on
+  // another page (an app tile, which opens pad) must not open now.
+  let npDown = 0;
+  $("#target").addEventListener("pointerdown", () => { npDown = Date.now(); });
+  $("#target").addEventListener("click", (e) => {
+    const ok = Date.now() - npDown < 800; npDown = 0;
+    if (ok && !dragging() && e.target.closest(".np")) go("now");
+  });
 
   // ---- Draw. ----
   // Guesses show a press on the screen at once, before the device reports
@@ -508,7 +658,7 @@
       return `<div class="dev"><span>${esc(d.label)}</span>${v}</div>`;
     }).join("");
 
-    volGuess = null;
+    if (!keepGuess(s.volume)) volGuess = null;
     drawVolume();
   }
 
@@ -546,7 +696,9 @@
     const v = state && state.volume, el = $("#vlevel");
     if (!v) { el.innerHTML = "&nbsp;<small>no volume</small>"; el.classList.remove("muted"); return; }
     el.classList.toggle("muted", v.muted);
+    el.classList.toggle("as", volGuess !== null && !v.muted);
     el.innerHTML = (v.muted ? "mute" : (volGuess ?? v.level)) + `<small>${esc(v.label)}${v.observed ? "" : " · assumed"}</small>`;
+    if (volGuess !== null) { clearTimeout(drawVolume.t); drawVolume.t = setTimeout(() => { if (!keepGuess(state && state.volume)) { volGuess = null; drawVolume(); } }, 2100); }
   }
 
   // The position moves forward on the phone; the server sends only changes.

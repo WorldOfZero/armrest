@@ -66,6 +66,10 @@ type PadInfo struct {
 	Label  string `json:"label"`
 	Text   bool   `json:"text"`
 	Online bool   `json:"online"`
+	// Field tells that a text field on the device has the focus, and Asks
+	// counts the times the device asked for text (device.State.TextAsks).
+	Field bool `json:"field,omitempty"`
+	Asks  int  `json:"asks,omitempty"`
 }
 
 // VolumeInfo is the volume of the volume device.
@@ -75,6 +79,9 @@ type VolumeInfo struct {
 	Level    int    `json:"level"`
 	Muted    bool   `json:"muted"`
 	Observed bool   `json:"observed"`
+	// Settable tells that the device sets a level (vol "set"), not only
+	// steps.
+	Settable bool `json:"settable,omitempty"`
 }
 
 // NowInfo is what plays now on the now-playing device.

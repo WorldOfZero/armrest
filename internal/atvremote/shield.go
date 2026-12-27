@@ -250,10 +250,9 @@ func (s *Shield) handle(conn *tls.Conn, m *remoteMessage) (reply *remoteMessage,
 			s.hasFieldCounter = true
 		}
 		// The device shows its keyboard: a text field has the focus.
-		if !st.TextField {
-			st.TextField = true
-			isChange = true
-		}
+		st.TextField = true
+		st.TextAsks++
+		isChange = true
 	case m.ImeBatchEdit != nil:
 		if !s.hasImeCounter {
 			s.imeCounter = m.ImeBatchEdit.ImeCounter
@@ -379,6 +378,22 @@ func (s *Shield) Launch(ctx context.Context, target string) error {
 	return s.send(ctx, &remoteMessage{AppLinkLaunch: &remoteAppLinkLaunch{AppLink: link}})
 }
 
+// EditText deletes del characters with KEYCODE_DEL, then inserts insert at
+// the cursor. The device inserts each text of an IME batch edit, so a new
+// letter must go alone: the whole text again would type it twice.
+func (s *Shield) EditText(ctx context.Context, del int, insert string) error {
+	for range min(del, 200) {
+		if err := s.Key(ctx, "KEYCODE_DEL", device.Tap); err != nil {
+			return err
+		}
+	}
+	if insert == "" {
+		return nil
+	}
+	return s.SetText(ctx, insert)
+}
+
+// SetText inserts text at the cursor (an IME batch edit).
 func (s *Shield) SetText(ctx context.Context, text string) error {
 	s.mu.Lock()
 	imeCounter, fieldCounter := s.imeCounter, s.fieldCounter

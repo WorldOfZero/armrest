@@ -660,3 +660,23 @@ func TestZoneByGroupOrOutput(t *testing.T) {
 		}
 	}
 }
+
+// TestSetVolume: the zone shows the level of the Amp (-20 dB of -80..0 is
+// 75). A set to 80 moves each output by 5, in its own scale, as one
+// absolute change: the Amp to -16 dB, the Sub from 50 to 55.
+func TestSetVolume(t *testing.T) {
+	f, z, _ := approvedZone(t)
+	if l := z.State().Volume.Level; l != 75 {
+		t.Fatalf("shown level = %d, want 75", l)
+	}
+	if err := z.SetVolume(context.Background(), 80); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"change_volume how=absolute output_id=out-amp value=-16",
+		"change_volume how=absolute output_id=out-sub value=55",
+	}
+	if got := f.lastRequests(); !slices.Equal(got, want) {
+		t.Errorf("requests =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

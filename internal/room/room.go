@@ -69,6 +69,11 @@ type Room struct {
 	cancel   context.CancelFunc
 	holds    map[string]*hold
 	subs     map[chan struct{}]bool
+	// vol is the level to set on each volume device, and volBusy tells
+	// that a set is in its queue: presses while it is busy only change
+	// the level, so the last level wins.
+	vol     map[string]int
+	volBusy map[string]bool
 }
 
 // New returns a room with the devices, by device id. scener can be nil.
@@ -77,6 +82,7 @@ func New(cfg *config.Config, devs map[string]device.Device, scener device.Scener
 		logf = log.Printf
 	}
 	r := &Room{
+		vol: map[string]int{}, volBusy: map[string]bool{},
 		cfg: cfg, devs: devs, scener: scener, logf: logf, now: time.Now,
 		handGrace: handGrace, watchEvery: watchEvery,
 		queues: map[string]chan func(context.Context){},
@@ -255,23 +261,48 @@ func (r *Room) State() State {
 	if act != nil && act.Pad != "" {
 		s := states[act.Pad]
 		_, text := r.devs[act.Pad].(device.Texter)
-		st.Pad = &PadInfo{Device: act.Pad, Label: r.label(act.Pad), Text: text, Online: s.Online}
+		st.Pad = &PadInfo{Device: act.Pad, Label: r.label(act.Pad), Text: text, Online: s.Online, Field: s.TextField, Asks: s.TextAsks}
 	}
 	if id := r.volumeDevice(act, states); id != "" {
 		s := states[id]
-		st.Volume = &VolumeInfo{Device: id, Label: r.label(id), Level: s.Volume.Level, Muted: s.Volume.Muted, Observed: s.Observed}
+		_, settable := r.devs[id].(device.VolumeSetter)
+		st.Volume = &VolumeInfo{Device: id, Label: r.label(id), Level: s.Volume.Level, Muted: s.Volume.Muted, Observed: s.Observed, Settable: settable}
 	}
-	if act != nil && act.Now != "" {
-		s := states[act.Now]
-		if s.Now != nil || s.App != "" {
-			n := &NowInfo{Device: act.Now, Label: r.label(act.Now), App: s.App}
-			if s.Now != nil {
-				n.NowPlaying = *s.Now
-			}
-			st.Now = n
+	if id := r.nowDevice(act, states); id != "" {
+		s := states[id]
+		n := &NowInfo{Device: id, Label: r.label(id), App: s.App}
+		if s.Now != nil {
+			n.NowPlaying = *s.Now
 		}
+		st.Now = n
 	}
 	return st
+}
+
+// nowDevice is the device that now shows: the now-playing device of the
+// activity when it has something; else a device that plays, such as Roon
+// started from its own app while the Shield is on; else a device with
+// something paused; else the now-playing device of the activity, for its
+// app. Empty is nothing.
+func (r *Room) nowDevice(act *config.Activity, states map[string]device.State) string {
+	own := ""
+	if act != nil {
+		own = act.Now
+	}
+	if own != "" && states[own].Now != nil {
+		return own
+	}
+	for _, want := range []bool{true, false} {
+		for _, id := range r.order {
+			if n := states[id].Now; n != nil && n.Playing == want && states[id].Online {
+				return id
+			}
+		}
+	}
+	if own != "" && states[own].App != "" {
+		return own
+	}
+	return ""
 }
 
 func (r *Room) label(id string) string { return r.cfg.Devices[id].Label }

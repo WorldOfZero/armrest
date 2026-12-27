@@ -34,11 +34,11 @@ nav b.on { color: var(--fg); }
 #progress button { color: var(--accent); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
 
 /* Pages slide as one layer. */
-main { flex: 1; overflow: hidden; position: relative; }
+main { flex: 1; overflow: hidden; position: relative; touch-action: pan-y; }
 #pages { height: 100%; }
 /* The pages are a ring, as the pivot of Windows Phone: only the current page shows, and it slides in from the side
    of the move. */
-#pages > section { display: none; height: 100%; overflow-y: auto; padding: 8px var(--pad) 12px; }
+#pages > section { display: none; height: 100%; overflow-y: auto; padding: 8px var(--pad) 12px; touch-action: pan-y; }
 #pages > section.cur { display: block; }
 /* The pad fills the page: its surface takes the free height. */
 #pages > #p-pad.cur { display: flex; }
@@ -49,9 +49,6 @@ main { flex: 1; overflow: hidden; position: relative; }
 #pivots.fwd { animation: in-fwd .18s cubic-bezier(.2, .8, .2, 1); }
 #pivots.back { animation: in-back .18s cubic-bezier(.2, .8, .2, 1); }
 
-/* The tilt of Metro: a pressed control reacts in the same frame. */
-.t { transition: transform .05s, opacity .05s; }
-.t.down { transform: scale(.96); opacity: .7; }
 
 /* watch: activities as large words. */
 .act { display: block; width: 100%; text-align: left; padding: 6px 0 12px; }
@@ -83,6 +80,7 @@ main { flex: 1; overflow: hidden; position: relative; }
 #dot.step { background: var(--accent); }
 #text { display: none; width: 100%; font: inherit; font-size: 22px; background: var(--fg); color: #000; border: 0; padding: 10px 12px; border-radius: 0; outline: none; }
 #text.on { display: block; }
+#text.ask { box-shadow: 0 0 0 3px var(--accent); }
 .row { display: flex; justify-content: space-between; align-items: center; }
 .ib { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); min-width: 56px; }
 .ib i { width: 52px; height: 52px; border: 2px solid var(--fg); border-radius: 50%; display: grid; place-items: center; }
@@ -138,9 +136,21 @@ h2 { font-size: 22px; font-weight: 300; margin: 22px 0 6px; }
 /* The volume, on every page. */
 #vol { display: flex; align-items: center; justify-content: space-between; padding: 6px var(--pad) calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #151515; }
 #vol button { height: 60px; min-width: 76px; font-size: 40px; font-weight: 300; line-height: 1; }
+#vlevel { touch-action: none; flex: 1; }
 #vlevel { flex: 1; font-size: 34px !important; }
 #vlevel small { display: block; font-size: 11px; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; margin-top: 2px; }
 #vlevel.muted { color: var(--accent); }
 
 #toast { position: fixed; left: var(--pad); right: var(--pad); bottom: calc(90px + env(safe-area-inset-bottom)); background: #ff3b30; color: #fff; padding: 10px 12px; font-size: 15px; transform: translateY(20px); opacity: 0; transition: .15s; pointer-events: none; }
 #toast.on { transform: none; opacity: 1; }
+
+/* A pressed control inverts in the same frame, with no transition: it
+   fills with white, and its text and icon turn black. A round button
+   inverts its circle. */
+.t.down { background: var(--fg); color: #000; }
+.t.down small { color: #000; }
+.ib.t.down { background: none; color: var(--dim); }
+.ib.down i { background: var(--fg); }
+.ib.down svg { stroke: #000; }
+/* A tile and a row of watch tilt instead (see tilt in app.js). */
+.tile, .act { will-change: transform; }
