@@ -38,6 +38,7 @@
   const ICON = {
     prev: '<svg viewBox="0 0 24 24"><path d="M19 5v14l-9-7zM6 5v14"/></svg>',
     next: '<svg viewBox="0 0 24 24"><path d="M5 5v14l9-7zM18 5v14"/></svg>',
+    close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     cc: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M10.5 10a2.5 2.5 0 1 0 0 4M17.5 10a2.5 2.5 0 1 0 0 4"/></svg>',
     play: '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>',
     pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
@@ -340,6 +341,15 @@
       } else if (t === "media") { send({ t: "media", a: id }, el); if (id === "play-pause") guessPlay(); }
       else if (t === "scene") send({ t: "scene", id }, el);
       else if (t === "key") send({ t: "k", k: id, p: "tap" }, el);
+      else if (t === "cc") {
+        // The captions key opens a subtitles panel in apps such as YouTube,
+        // and a second captions key does not close it: back does. So for
+        // a while after a tap the button closes the panel. The panel is a
+        // guess (the device does not report it), so the button looks assumed.
+        if (Date.now() < ccOpen) { send({ t: "k", k: "back", p: "tap" }, el); ccOpen = 0; }
+        else { send({ t: "k", k: "captions", p: "tap" }, el); ccOpen = Date.now() + CC_OPEN; setTimeout(render, CC_OPEN + 50); }
+        render();
+      }
       else if (t === "ctl") { send({ t: "ctl", id }, el); guessCtl(id); }
       else if (t === "fix") send({ t: "fix" }, el);
       else if (t === "go") go(id);
@@ -359,6 +369,9 @@
   // it: play-pause flips the icon, a control tile flips. A guess looks
   // assumed (faded) until the observed state agrees, or for 3 s at most.
   const guess = { play: null, ctl: {} };
+  // ccOpen is the time until which the subtitles panel is likely open.
+  const CC_OPEN = 8000;
+  let ccOpen = 0;
   function applyGuesses(s) {
     const now = Date.now();
     const nw = s.now;
@@ -458,7 +471,7 @@
         `<button class="ib big t${nw.assumed ? " as" : ""}" data-a="media:play-pause"><i>${nw.playing ? ICON.pause : ICON.play}</i></button>` +
         `<button class="ib t" data-a="media:next"><i>${ICON.next}</i></button></div>` +
         // Subtitles: the captions key of Android TV, in the apps that know it.
-        (s.kind === "watch" && s.pad ? `<div class="row sub"><button class="ib t" data-a="key:captions"><i>${ICON.cc}</i>subtitles</button></div>` : "");
+        (s.kind === "watch" && s.pad ? `<div class="row sub"><button class="ib t${Date.now() < ccOpen ? " as" : ""}" data-a="cc"><i>${Date.now() < ccOpen ? ICON.close : ICON.cc}</i>${Date.now() < ccOpen ? "close subtitles" : "subtitles"}</button></div>` : "");
       tick();
     } else if (nw && nw.app) {
       $("#p-now").innerHTML = `<p class="empty">${esc(nw.label)} shows <b>${esc(nw.app)}</b></p>`;

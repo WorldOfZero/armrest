@@ -58,7 +58,7 @@ From the moment the app is open. The goal is one tap for the common actions.
 | A D-pad press (Shield or Xbox active) | 1 |
 | Play or pause | 1 |
 | Seek (now page) | 1 drag |
-| Subtitles on or off (now page, in the apps that know the captions key) | 1 |
+| Subtitles on or off (now page, in the apps that know the captions key); for 8 s after, the same button closes the subtitles panel with back | 1 |
 | Open an app on the Shield, also from off (apps page) | 1 |
 | A volume step, or mute (tap the number) | 1 |
 | Type a search on the Shield | 1, then type |

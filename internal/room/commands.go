@@ -3,7 +3,6 @@ package room
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/runewake2/armrest/internal/device"
@@ -276,12 +275,12 @@ func (r *Room) Control(id string, done func(error)) {
 		if x.ID != id {
 			continue
 		}
-		st := r.switcher.Status(x.Entity)
+		st := r.controlStatus(x)
 		action := "on"
-		switch domain, _, _ := strings.Cut(x.Entity, "."); {
-		case domain == "cover" && (st == "open" || st == "opening"):
+		switch {
+		case x.Domain() == "cover" && (st == "open" || st == "opening"):
 			action = "close"
-		case domain == "cover":
+		case x.Domain() == "cover":
 			action = "open"
 		case st == "on":
 			action = "off"
@@ -289,7 +288,18 @@ func (r *Room) Control(id string, done func(error)) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
 			defer cancel()
-			done(r.switcher.Switch(ctx, x.Entity, action))
+			// All the entities at once: the blinds of a room move together.
+			errs := make(chan error, len(x.All()))
+			for _, e := range x.All() {
+				go func() { errs <- r.switcher.Switch(ctx, e, action) }()
+			}
+			var first error
+			for range x.All() {
+				if err := <-errs; err != nil && first == nil {
+					first = err
+				}
+			}
+			done(first)
 		}()
 		return
 	}

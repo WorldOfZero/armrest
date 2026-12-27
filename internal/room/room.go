@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -94,7 +93,9 @@ func New(cfg *config.Config, devs map[string]device.Device, scener device.Scener
 	if sw, ok := scener.(device.Switcher); ok {
 		r.switcher = sw
 		for _, x := range cfg.Controls {
-			sw.Watch(x.Entity, r.changed)
+			for _, e := range x.All() {
+				sw.Watch(e, r.changed)
+			}
 		}
 	}
 	return r
@@ -233,10 +234,8 @@ func (r *Room) State() State {
 	}
 	for _, x := range r.cfg.Controls {
 		c := Control{ID: x.ID, Label: x.Label, Icon: x.Icon}
-		c.Kind, _, _ = strings.Cut(x.Entity, ".")
-		if r.switcher != nil {
-			c.State = r.switcher.Status(x.Entity)
-		}
+		c.Kind = x.Domain()
+		c.State = r.controlStatus(x)
 		st.Controls = append(st.Controls, c)
 	}
 	for _, id := range r.order {
@@ -276,6 +275,33 @@ func (r *Room) State() State {
 }
 
 func (r *Room) label(id string) string { return r.cfg.Devices[id].Label }
+
+// controlStatus is the state of a control from the states of its
+// entities: a cover that moves is opening or closing, a cover is open when
+// one is open, and closed when all are closed; a light is on when one is
+// on. Empty is not known.
+func (r *Room) controlStatus(x config.Control) string {
+	if r.switcher == nil {
+		return ""
+	}
+	seen := map[string]bool{}
+	for _, e := range x.All() {
+		if st := r.switcher.Status(e); st != "" {
+			seen[st] = true
+		}
+	}
+	for _, st := range []string{"opening", "closing", "open", "on"} {
+		if seen[st] {
+			return st
+		}
+	}
+	for _, st := range []string{"closed", "off"} {
+		if seen[st] {
+			return st
+		}
+	}
+	return ""
+}
 
 // appLabel is the label of the app tile of the device that opens app (a
 // package name), or app itself: the Shield reports packages, such as

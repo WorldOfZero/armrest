@@ -17,6 +17,7 @@ import (
 type Config struct {
 	Room       Room              `yaml:"room"`
 	Hass       *Hass             `yaml:"hass,omitempty"`
+	YouTube    *YouTube          `yaml:"youtube,omitempty"`
 	Devices    map[string]Device `yaml:"devices"`
 	Scenes     []Scene           `yaml:"scenes,omitempty"`
 	Controls   []Control         `yaml:"controls,omitempty"`
@@ -36,6 +37,13 @@ type Hass struct {
 	URL string `yaml:"url"`
 	// TokenEnv is the environment variable with the long-lived token.
 	TokenEnv string `yaml:"token_env"`
+}
+
+// YouTube is the YouTube Data API, to find the thumbnail of a video that
+// Cast gives with no picture.
+type YouTube struct {
+	// KeyEnv is the environment variable with the API key.
+	KeyEnv string `yaml:"key_env"`
 }
 
 // Device is one device of the room.
@@ -81,15 +89,37 @@ type Scene struct {
 }
 
 // Control is a light, a switch or a cover (such as blinds) in Home
-// Assistant. A tap on its tile turns it on or off, or opens or closes it.
-// It is not part of an activity: it never changes a device of the room.
+// Assistant, or a set of them of one domain, such as all the blinds of a
+// room. A tap on its tile turns it on or off, or opens or closes it. It is
+// not part of an activity: it never changes a device of the room.
 type Control struct {
 	ID     string `yaml:"id"`
 	Label  string `yaml:"label"`
-	Entity string `yaml:"entity"`
+	Entity string `yaml:"entity,omitempty"`
+	// Entities are more entities of the same domain, worked together.
+	Entities []string `yaml:"entities,omitempty"`
 	// Icon is one of Icons. Empty is bulb for a light or a switch and
 	// blinds for a cover.
 	Icon string `yaml:"icon,omitempty"`
+}
+
+// All is the entity and the entities of the control.
+func (x Control) All() []string {
+	var all []string
+	if x.Entity != "" {
+		all = append(all, x.Entity)
+	}
+	return append(all, x.Entities...)
+}
+
+// Domain is the Home Assistant domain of the control, such as cover.
+func (x Control) Domain() string {
+	all := x.All()
+	if len(all) == 0 {
+		return ""
+	}
+	d, _, _ := strings.Cut(all[0], ".")
+	return d
 }
 
 // ControlDomains are the Home Assistant domains of a control.
@@ -260,19 +290,27 @@ func (c *Config) check() error {
 	if (len(c.Scenes) > 0 || len(c.Controls) > 0) && !allFake {
 		needHass = true
 	}
+	if c.YouTube != nil && c.YouTube.KeyEnv == "" {
+		bad("youtube needs key_env")
+	}
 	if needHass && (c.Hass == nil || c.Hass.URL == "") {
 		bad("hass.url is needed by a device, a scene or a control")
 	}
 	ctl := map[string]bool{}
 	for i, x := range c.Controls {
-		if x.ID == "" || x.Entity == "" {
-			bad("control %d needs id and entity", i+1)
+		if x.ID == "" || len(x.All()) == 0 {
+			bad("control %d needs id and entity or entities", i+1)
+		}
+		for _, e := range x.All() {
+			if d, _, _ := strings.Cut(e, "."); d != x.Domain() {
+				bad("control %s: all entities must be of one domain", x.ID)
+			}
 		}
 		if ctl[x.ID] {
 			bad("two controls with id %q", x.ID)
 		}
 		ctl[x.ID] = true
-		domain, _, _ := strings.Cut(x.Entity, ".")
+		domain := x.Domain()
 		if !slices.Contains(ControlDomains, domain) {
 			bad("control %s: entity must be a %s", x.ID, strings.Join(ControlDomains, ", a "))
 		}

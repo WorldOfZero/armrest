@@ -39,6 +39,7 @@ import (
 	"github.com/runewake2/armrest/internal/split"
 	"github.com/runewake2/armrest/internal/tlscert"
 	"github.com/runewake2/armrest/internal/web"
+	"github.com/runewake2/armrest/internal/youtube"
 )
 
 // version is set at build time: -ldflags "-X main.version=..."
@@ -91,17 +92,28 @@ func main() {
 				return hc.Picture(ctx, p)
 			}
 		}
+		var yt *youtube.Finder
+		if cfg.YouTube != nil {
+			if key := os.Getenv(cfg.YouTube.KeyEnv); key != "" {
+				yt = youtube.New(key, log.Printf)
+			} else {
+				log.Printf("youtube: no key in $%s: no thumbnails for YouTube", cfg.YouTube.KeyEnv)
+			}
+		}
 		devs := map[string]device.Device{}
 		for id, d := range cfg.Devices {
 			switch d.Adapter {
 			case "hass":
-				devs[id] = hass.NewDevice(id, d, hc)
+				hd := hass.NewDevice(id, d, hc)
+				hd.SetYouTube(yt)
+				devs[id] = hd
 			case "atvremote":
 				sh := atvremote.New(id, d.Address, filepath.Join(*stateDir, id), log.Printf)
 				devs[id] = sh
 				if d.NowPlayer != "" && hc != nil {
 					// Keys on the LAN; what plays now from Home Assistant.
 					now := hass.NewDevice(id, config.Device{Kind: d.Kind, MediaPlayer: d.NowPlayer, NowPlayer: d.NowPlayer}, hc)
+					now.SetYouTube(yt)
 					devs[id] = split.New(sh, now)
 				}
 			case "roon":

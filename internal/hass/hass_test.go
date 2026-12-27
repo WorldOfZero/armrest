@@ -179,6 +179,11 @@ func TestArtURL(t *testing.T) {
 		{map[string]any{"app_name": "YouTube", "media_content_id": "dQw4w9WgXcQ"}, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"},
 		{map[string]any{"app_name": "YouTube", "media_content_id": "not a video id"}, ""},
 		{map[string]any{"app_name": "Netflix", "media_content_id": "dQw4w9WgXcQ"}, ""},
+		{map[string]any{"app_id": "233637DE", "media_content_id": "dQw4w9WgXcQ"}, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"},
+		{map[string]any{"media_content_id": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10"}, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"},
+		{map[string]any{"media_content_id": "https://youtu.be/dQw4w9WgXcQ"}, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"},
+		{map[string]any{"media_content_id": "https://m.youtube.com/shorts/dQw4w9WgXcQ"}, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"},
+		{map[string]any{"media_content_id": "https://example.com/watch?v=dQw4w9WgXcQ"}, ""},
 	} {
 		if got := artURL(c.attrs); got != c.want {
 			t.Errorf("artURL(%v) = %q, want %q", c.attrs, got, c.want)

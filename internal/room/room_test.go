@@ -404,3 +404,25 @@ func TestControlKeepsTheRoom(t *testing.T) {
 		t.Errorf("lights in the state = %+v", lights)
 	}
 }
+
+// TestControlOfManyBlinds: one control works all its blinds, and it is
+// open when one is open.
+func TestControlOfManyBlinds(t *testing.T) {
+	sc := demo.NewScener()
+	rigScener, rigExtra = sc, "controls:\n  - { id: blinds, entities: [cover.a, cover.b] }\n"
+	defer func() { rigScener, rigExtra = nil, "" }()
+	g := newRig(t)
+	errc := make(chan error, 1)
+	g.room.Control("blinds", func(err error) { errc <- err })
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	if a, b := sc.Status("cover.a"), sc.Status("cover.b"); a != "closing" || b != "closing" {
+		t.Fatalf("blinds = %q, %q, want both closing", a, b)
+	}
+	for _, c := range g.room.State().Controls {
+		if c.ID == "blinds" && c.State != "closing" {
+			t.Errorf("state = %q, want closing", c.State)
+		}
+	}
+}

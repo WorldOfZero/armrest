@@ -11,6 +11,7 @@ import (
 
 	"github.com/runewake2/armrest/internal/config"
 	"github.com/runewake2/armrest/internal/device"
+	"github.com/runewake2/armrest/internal/youtube"
 )
 
 // Key names of the remote entities of Home Assistant, by kind.
@@ -37,7 +38,15 @@ type Device struct {
 
 	mu          sync.Mutex
 	loggedTitle string // the title of the last logPicture line
+	changed     func() // from Run
+
+	// yt finds the thumbnail of a YouTube video that has no picture. Nil
+	// finds none.
+	yt *youtube.Finder
 }
+
+// SetYouTube sets the finder of YouTube thumbnails. Call it before Run.
+func (d *Device) SetYouTube(f *youtube.Finder) { d.yt = f }
 
 // NewDevice returns the device with id and its setup. It watches its
 // entities on c.
@@ -54,6 +63,9 @@ func (d *Device) ID() string { return d.id }
 // Run watches the entities until ctx ends. The Client keeps the
 // connection, so Run only registers the callback.
 func (d *Device) Run(ctx context.Context, changed func()) {
+	d.mu.Lock()
+	d.changed = changed
+	d.mu.Unlock()
 	for _, e := range []string{d.cfg.MediaPlayer, d.cfg.Remote, d.cfg.NowPlayer} {
 		if e != "" {
 			d.c.Watch(e, changed)
@@ -105,6 +117,7 @@ func (d *Device) State() device.State {
 	if d.cfg.NowPlayer != "" && s.Power == device.PowerOn {
 		if np, ok := d.c.Get(d.cfg.NowPlayer); ok {
 			s.Now = nowPlaying(np)
+			d.findArt(np, s.Now)
 			d.logPicture(np)
 			if app, _ := np.Attributes["app_name"].(string); app != "" {
 				s.App = app
@@ -114,11 +127,29 @@ func (d *Device) State() device.State {
 	return s
 }
 
+// findArt fills the art of a YouTube video with no picture from the
+// finder: the search runs once for each video, and the state changes when
+// it ends.
+func (d *Device) findArt(e Entity, n *device.NowPlaying) {
+	if d.yt == nil || n == nil || n.Art != "" {
+		return
+	}
+	if app, _ := e.Attributes["app_name"].(string); !strings.Contains(strings.ToLower(app), "youtube") {
+		return
+	}
+	d.mu.Lock()
+	changed := d.changed
+	d.mu.Unlock()
+	if u, ok := d.yt.Thumb(n.Title, n.Subtitle, changed); ok {
+		n.Art = u
+	}
+}
+
 // logPicture logs, once for each title, a picture that artURL does not
 // use, to learn its form.
 func (d *Device) logPicture(e Entity) {
 	title, _ := e.Attributes["media_title"].(string)
-	if title == "" || artURL(e.Attributes) != "" {
+	if title == "" || artURL(e.Attributes) != "" || d.yt != nil {
 		return
 	}
 	d.mu.Lock()
@@ -129,8 +160,10 @@ func (d *Device) logPicture(e Entity) {
 		pic, _ := e.Attributes["entity_picture"].(string)
 		local, _ := e.Attributes["entity_picture_local"].(string)
 		app, _ := e.Attributes["app_name"].(string)
+		appID, _ := e.Attributes["app_id"].(string)
 		id, _ := e.Attributes["media_content_id"].(string)
-		d.c.logf("hass: %s: no picture for %q: entity_picture=%.120q entity_picture_local=%.120q app_name=%q media_content_id=%.120q", d.id, title, pic, local, app, id)
+		kind, _ := e.Attributes["media_content_type"].(string)
+		d.c.logf("hass: %s: no picture for %q: entity_picture=%.120q entity_picture_local=%.120q app_name=%q app_id=%q media_content_id=%.120q media_content_type=%q", d.id, title, pic, local, app, appID, id, kind)
 	}
 }
 
@@ -151,15 +184,49 @@ func artURL(a map[string]any) string {
 			return "https://" + strings.TrimPrefix(pic, "http://")
 		}
 	}
-	// YouTube through Cast gives no picture, but its media_content_id is
+	// YouTube through Cast gives no picture, but its media_content_id has
 	// the id of the video, and YouTube serves a thumbnail for each id.
-	app, _ := a["app_name"].(string)
-	id, _ := a["media_content_id"].(string)
-	if strings.EqualFold(app, "YouTube") && youTubeID.MatchString(id) {
+	if id := youTubeVideo(a); id != "" {
 		return "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"
 	}
 	return ""
 }
+
+// youTubeVideo is the id of the YouTube video of the attributes, or "".
+// media_content_id is the id, or a link to the video (watch?v=, youtu.be/,
+// /shorts/, /embed/). A bare id counts only when the app is YouTube.
+func youTubeVideo(a map[string]any) string {
+	cid, _ := a["media_content_id"].(string)
+	cid = strings.TrimSpace(cid)
+	if u, err := url.Parse(cid); err == nil && u.Host != "" {
+		host := strings.TrimPrefix(u.Hostname(), "www.")
+		var id string
+		switch {
+		case host == "youtu.be":
+			id = strings.Trim(u.Path, "/")
+		case strings.HasSuffix(host, "youtube.com"):
+			id = u.Query().Get("v")
+			for _, p := range []string{"/shorts/", "/embed/", "/live/"} {
+				if rest, ok := strings.CutPrefix(u.Path, p); ok {
+					id = strings.Trim(rest, "/")
+				}
+			}
+		}
+		if youTubeID.MatchString(id) {
+			return id
+		}
+		return ""
+	}
+	app, _ := a["app_name"].(string)
+	appID, _ := a["app_id"].(string)
+	if (strings.Contains(strings.ToLower(app), "youtube") || appID == youTubeCastApp) && youTubeID.MatchString(cid) {
+		return cid
+	}
+	return ""
+}
+
+// youTubeCastApp is the Cast app id of YouTube.
+const youTubeCastApp = "233637DE"
 
 // youTubeID is the form of the id of a YouTube video.
 var youTubeID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
