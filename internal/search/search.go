@@ -90,6 +90,8 @@ type cached struct {
 
 // Engine asks all the sources.
 type Engine struct {
+	// Logf, when set, logs why a source did not answer.
+	Logf    func(string, ...any)
 	entries []Entry
 	mu      sync.Mutex
 	cache   map[string]cached
@@ -139,6 +141,9 @@ func (e *Engine) Search(ctx context.Context, q string, emit func(Group)) {
 			if err != nil {
 				if ctx.Err() != nil {
 					return // a newer search replaced this one
+				}
+				if e.Logf != nil {
+					e.Logf("search: %s: %q: %v", en.ID, q, err)
 				}
 				g.Error = "did not answer"
 				if errors.Is(err, context.DeadlineExceeded) {

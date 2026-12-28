@@ -218,14 +218,11 @@
   const NOSTART = "#surface, #textrow, #vol, #bar, .ib";
   function dragEls() { return [$("#p-" + page), nav]; }
   app.addEventListener("pointerdown", (e) => {
-    const edge = padEdge(e);
-    drag = !edge && e.target.closest(NOSTART) ? null : { x: e.clientX, y: e.clientY, t: Date.now(), on: false, dx: 0, edge };
+    drag = e.target.closest(NOSTART) ? null : { x: e.clientX, y: e.clientY, t: Date.now(), on: false, dx: 0 };
   });
   app.addEventListener("pointermove", (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    // From an edge of the pad, only a pull inward moves the page.
-    if (drag.edge && !drag.on && Math.abs(dx) >= 12 && Math.sign(dx) !== drag.edge) { drag = null; return; }
     if (!drag.on) {
       if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
       if (Math.abs(dx) < 12 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
@@ -288,27 +285,28 @@
   const DOUBLE = 250;
   let selWait = null, tapAt = 0;
   const loaded = () => !!(state && state.pad && state.now && state.now.title && state.now.device === state.pad.device);
-  // Ways off the pad, without reaching for the headers: a pull that starts
-  // at the left or right edge of the pad and goes inward moves the page
-  // (as from the edge of a book), and so does a swipe of two fingers.
-  // padEdge is 1 at the left edge (a pull to the right), -1 at the right.
-  const EDGE = 36;
-  function padEdge(e) {
-    if (!e.target.closest || !e.target.closest("#surface")) return 0;
-    const r = surface.getBoundingClientRect();
-    return e.clientX - r.left < EDGE ? 1 : r.right - e.clientX < EDGE ? -1 : 0;
-  }
+  // A way off the pad, without reaching for the headers: a swipe of two
+  // fingers moves the page. Both fingers must stay down and move the same
+  // way, so a thumb or a palm that brushes the glass during a swipe does
+  // not turn the swipe into a page change. (A pull from the edge of the pad
+  // also moved the page, but a swipe to the right starts at the left edge,
+  // so it moved the page when a key was meant.)
+  // padAt is the last touch of the pad: Android takes a swipe from the edge
+  // of the screen as its back gesture, so a back just after a touch of the
+  // pad is a swipe, not back.
+  let padAt = 0;
   surface.addEventListener("pointerdown", (e) => {
     touched = true;
+    padAt = Date.now();
     if (g && e.pointerId !== g.id) {
       // A second finger: a tap of two fingers, or a swipe of two fingers
       // that changes the page.
-      if (!g.key) g.two = true;
+      if (!g.key && !g.p2) { g.two = true; g.p2 = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; surface.setPointerCapture(e.pointerId); }
       return;
     }
     surface.setPointerCapture(e.pointerId);
     const r = surface.getBoundingClientRect();
-    g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, r, key: null, hb: null, t: Date.now(), edge: padEdge(e) };
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, r, key: null, hb: null, t: Date.now() };
     dot.style.left = e.clientX - r.left + "px"; dot.style.top = e.clientY - r.top + "px";
     dot.classList.add("on");
     if (selWait && Date.now() - tapAt < DOUBLE) {
@@ -319,21 +317,19 @@
     }
   });
   surface.addEventListener("pointermove", (e) => {
+    padAt = Date.now();
+    if (g && g.p2 && e.pointerId === g.p2.id) { g.p2.x = e.clientX; g.p2.y = e.clientY; return; }
     if (!g || e.pointerId !== g.id || g.dbl) return;
+    if (g.two && !g.paged && g.p2.up && Date.now() - g.p2.up > 150) { g.two = false; g.x = e.clientX; g.y = e.clientY; }
     if (g.two) {
-      const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
-      if (!g.paged && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0, dx2 = g.p2.x - g.p2.x0;
+      if (!g.paged && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy) && Math.sign(dx2) === Math.sign(dx) && Math.abs(dx2) > 30) {
         g.paged = true;
         const i = PAGES.indexOf(page);
         go(PAGES[(i + (dx < 0 ? 1 : PAGES.length - 1)) % PAGES.length], false, dx < 0 ? "fwd" : "back");
         vibrate(8);
       }
       return;
-    }
-    // A pull from an edge belongs to the page: the pad lets it go.
-    if (g.edge && drag && drag.edge) {
-      if (drag.on) { g = null; dot.classList.remove("on"); return; }
-      if (Math.sign(e.clientX - g.x0) === g.edge && Math.abs(e.clientX - g.x0) >= Math.abs(e.clientY - g.y0)) return;
     }
     dot.style.left = e.clientX - g.r.left + "px"; dot.style.top = e.clientY - g.r.top + "px";
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
@@ -350,7 +346,16 @@
     flash(); vibrate(8);
   });
   const endGesture = (e) => {
+    padAt = Date.now();
+    if (g && g.p2 && e.pointerId === g.p2.id) {
+      // The second finger lifted. A tap of two fingers lifts both at once;
+      // when it lifts alone and the first finger goes on, it was a brush:
+      // the swipe goes on as one finger, from where the finger is now.
+      g.p2.up = Date.now();
+      return;
+    }
     if (!g || e.pointerId !== g.id) return;
+    if (g.two && !g.paged && g.p2.up && Date.now() - g.p2.up > 150) g.two = false;
     clearInterval(g.hb);
     const still = Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < STEP;
     if (g.key) send({ t: "k", k: g.key, p: "up" });
@@ -1216,7 +1221,12 @@
     if (srch.classList.contains("on")) closeSearch();
     else if (amb.classList.contains("on")) amb.classList.remove("on");
     else if (textRow.classList.contains("on")) hideText();
-    else if (page === "pad") { send({ t: "k", k: "back", p: "tap" }); flash(); vibrate(8); }
+    else if (page === "pad") {
+      // A swipe from the edge of the screen is the back gesture of
+      // Android: on the pad it was meant as a swipe.
+      if (Date.now() - padAt < 800) return;
+      send({ t: "k", k: "back", p: "tap" }); flash(); vibrate(8);
+    }
     else go(PAGES.includes("pad") ? "pad" : "watch", false, "back");
   });
   // A page that comes back from the back-forward cache loads again: its

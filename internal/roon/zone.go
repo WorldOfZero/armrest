@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/runewake2/armrest/internal/device"
@@ -346,14 +347,35 @@ func (z *Zone) VolumeStep(ctx context.Context, up bool) error {
 	if up {
 		step = 1
 	}
-	var first error
-	for _, o := range outs {
-		err := z.do(ctx, svcTransport+"/change_volume", map[string]any{"output_id": o.OutputID, "how": "relative_step", "value": step}, nil)
-		if err != nil && first == nil {
-			first = fmt.Errorf("roon: change_volume of %q: %w", o.DisplayName, err)
+	return z.eachOutput(ctx, outs, "change_volume", func(o output) map[string]any {
+		return map[string]any{"output_id": o.OutputID, "how": "relative_step", "value": step}
+	})
+}
+
+// eachOutput sends one request of the transport service to each output at
+// the same time, and waits for all the answers. A zone of the whole home
+// has an output for each room: one after the other, a change of volume
+// waited for a round trip to the Core for each room before the next level
+// could go. It returns the first error.
+func (z *Zone) eachOutput(ctx context.Context, outs []output, name string, body func(o output) map[string]any) error {
+	errs := make([]error, len(outs))
+	var wg sync.WaitGroup
+	for i, o := range outs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := z.do(ctx, svcTransport+"/"+name, body(o), nil); err != nil {
+				errs[i] = fmt.Errorf("roon: %s of %q: %w", name, o.DisplayName, err)
+			}
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
 		}
 	}
-	return first
+	return nil
 }
 
 // SetVolume sets the volume of the zone to level, 0 to 100, as the zone
@@ -372,10 +394,8 @@ func (z *Zone) SetVolume(ctx context.Context, level int) error {
 			break
 		}
 	}
-	var first error
-	for _, o := range outs {
+	return z.eachOutput(ctx, outs, "change_volume", func(o output) map[string]any {
 		v := o.Volume
-		var body map[string]any
 		if own := level0(v); own >= 0 && shown >= 0 {
 			to := max(0, min(100, own+level-shown))
 			value := v.Min + float64(to)/100*(v.Max-v.Min)
@@ -383,19 +403,14 @@ func (z *Zone) SetVolume(ctx context.Context, level int) error {
 				value = math.Round(value/v.Step) * v.Step
 			}
 			value = max(v.Min, min(v.Max, value))
-			body = map[string]any{"output_id": o.OutputID, "how": "absolute", "value": value}
-		} else {
-			step := 1
-			if level < shown {
-				step = -1
-			}
-			body = map[string]any{"output_id": o.OutputID, "how": "relative_step", "value": step}
+			return map[string]any{"output_id": o.OutputID, "how": "absolute", "value": value}
 		}
-		if err := z.do(ctx, svcTransport+"/change_volume", body, nil); err != nil && first == nil {
-			first = fmt.Errorf("roon: change_volume of %q: %w", o.DisplayName, err)
+		step := 1
+		if level < shown {
+			step = -1
 		}
-	}
-	return first
+		return map[string]any{"output_id": o.OutputID, "how": "relative_step", "value": step}
+	})
 }
 
 // level0 is the level of the volume, 0 to 100, or -1 for none.
@@ -418,14 +433,9 @@ func (z *Zone) SetMute(ctx context.Context, muted bool) error {
 	if muted {
 		how = "mute"
 	}
-	var first error
-	for _, o := range outs {
-		err := z.do(ctx, svcTransport+"/mute", map[string]any{"output_id": o.OutputID, "how": how}, nil)
-		if err != nil && first == nil {
-			first = fmt.Errorf("roon: mute of %q: %w", o.DisplayName, err)
-		}
-	}
-	return first
+	return z.eachOutput(ctx, outs, "mute", func(o output) map[string]any {
+		return map[string]any{"output_id": o.OutputID, "how": how}
+	})
 }
 
 // Image returns the type and the bytes of the image with the Roon image

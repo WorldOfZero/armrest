@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -562,7 +563,7 @@ func TestTransport(t *testing.T) {
 		"mute how=unmute output_id=out-sub",
 		"seek how=absolute seconds=61 zone_or_output_id=1601bb42",
 	}
-	if got := f.lastRequests(); !slices.Equal(got, want) {
+	if got := byOutput(f.lastRequests()); !slices.Equal(got, want) {
 		t.Errorf("requests =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -679,7 +680,28 @@ func TestSetVolume(t *testing.T) {
 		"change_volume how=absolute output_id=out-amp value=-16",
 		"change_volume how=absolute output_id=out-sub value=55",
 	}
-	if got := f.lastRequests(); !slices.Equal(got, want) {
+	got := f.lastRequests()
+	slices.Sort(got) // one request for each output, at the same time
+	if !slices.Equal(got, want) {
 		t.Errorf("requests =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+}
+
+// byOutput sorts each run of requests that differ only in output_id: the
+// Zone sends them to the outputs at the same time, in no order.
+func byOutput(reqs []string) []string {
+	out := slices.Clone(reqs)
+	same := func(a, b string) bool {
+		re := regexp.MustCompile(`output_id=\S+`)
+		return strings.Contains(a, "output_id=") && re.ReplaceAllString(a, "") == re.ReplaceAllString(b, "")
+	}
+	for i := 0; i < len(out); {
+		j := i + 1
+		for j < len(out) && same(out[i], out[j]) {
+			j++
+		}
+		slices.Sort(out[i:j])
+		i = j
+	}
+	return out
 }

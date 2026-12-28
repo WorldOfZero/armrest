@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -359,6 +360,9 @@ func (z *Zone) register(ctx context.Context, m *mooConn, info coreInfo, errc <-c
 		ProvidedServices: []string{svcPing},
 		Token:            z.token(info.CoreID),
 	}
+	if reg.Token == "" {
+		z.logf("roon: no saved token for Core %q in %s: Roon asks for approval", info.DisplayName, z.dir)
+	}
 	_, ch, err := m.send(ctx, svcRegistry+"/register", reg)
 	if err != nil {
 		return fmt.Errorf("register: %w", err)
@@ -398,6 +402,12 @@ func (z *Zone) register(ctx context.Context, m *mooConn, info coreInfo, errc <-c
 			var r coreInfo
 			if err := json.Unmarshal(ans.body, &r); err != nil {
 				return fmt.Errorf("register: %w", err)
+			}
+			switch {
+			case r.Token == "":
+				z.logf("roon: the Core sent no token: Roon will ask for approval after a restart")
+			case r.Token != reg.Token && reg.Token != "":
+				z.logf("roon: the Core did not take the saved token, and sent a new one")
 			}
 			if r.Token != "" {
 				if err := z.saveToken(r.CoreID, r.Token); err != nil {
@@ -466,10 +476,14 @@ type tokens struct {
 
 func (z *Zone) readTokens() tokens {
 	var t tokens
-	if b, err := os.ReadFile(filepath.Join(z.dir, tokenFile)); err == nil {
+	b, err := os.ReadFile(filepath.Join(z.dir, tokenFile))
+	switch {
+	case err == nil:
 		if err := json.Unmarshal(b, &t); err != nil {
 			z.logf("roon: %s: %v", tokenFile, err)
 		}
+	case !errors.Is(err, fs.ErrNotExist):
+		z.logf("roon: read the token: %v", err)
 	}
 	if t.Tokens == nil {
 		t.Tokens = map[string]string{}

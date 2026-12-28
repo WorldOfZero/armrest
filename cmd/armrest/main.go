@@ -341,5 +341,7 @@ func searchEngine(cfg *config.Config, r *room.Room, devs map[string]device.Devic
 	if len(entries) == 0 {
 		return nil
 	}
-	return search.New(entries...)
+	e := search.New(entries...)
+	e.Logf = log.Printf
+	return e
 }
