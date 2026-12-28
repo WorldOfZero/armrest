@@ -22,7 +22,7 @@ Results come as you type, 300 ms after the last letter. The server asks every so
 | music | Roon: albums, artists, tracks, playlists (the library and the streaming services of Roon) | Plays now in Home Audio, and starts the music activity. |
 | youtube | YouTube Data API: videos | Opens the video in the YouTube app of the Shield. |
 
-The words under the field (all, watch, music, youtube) narrow the list to one group (`search-music.png`). A result tilts toward the finger while it is down, and its title takes the accent color; it does not fill with white. After the tap, the remote shows **now** (`search-played.png`). When the room is off, the tap starts the activity of the device first.
+The words under the field (all, watch, music, youtube) narrow the list to one group (`search-music.png`, `search-youtube.png`). A result tilts toward the finger while it is down, and its title takes the accent color; it does not fill with white. After the tap, the remote shows **now** (`search-played.png`). When the room is off, the tap starts the activity of the device first.
 
 ## Sources
 

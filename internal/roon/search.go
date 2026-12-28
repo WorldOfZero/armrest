@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -82,8 +83,8 @@ func (z *Zone) Search(ctx context.Context, q string) ([]search.Result, error) {
 		}
 		for i, it := range items {
 			r := search.Result{Title: it.Title, Kind: c.kind, Subtitle: c.kind}
-			if it.Subtitle != "" {
-				r.Subtitle += " · " + it.Subtitle
+			if sub := plainLinks(it.Subtitle); sub != "" {
+				r.Subtitle += " · " + sub
 			}
 			if it.ImageKey != "" {
 				r.Art = ArtPath(it.ImageKey)
@@ -105,6 +106,13 @@ func (z *Zone) searchTop(ctx context.Context, q string) ([]bItem, error) {
 	}
 	return z.load(ctx, 0, 20)
 }
+
+// links are the links of the browse API in a subtitle: [[<id>|<name>]],
+// such as "[[16702046|Sistek]] / [[11581022|Tudor]]".
+var links = regexp.MustCompile(`\[\[[0-9]+\|([^\]]*)\]\]`)
+
+// plainLinks keeps the names of the links of s.
+func plainLinks(s string) string { return links.ReplaceAllString(s, "$1") }
 
 func findTitle(items []bItem, title string) string {
 	for _, it := range items {

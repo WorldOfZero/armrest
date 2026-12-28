@@ -136,7 +136,7 @@ func TestSearchMessages(t *testing.T) {
 	if m := read(); len(m["search"].([]any)) != 3 {
 		t.Fatalf("hello = %v, want 3 sources", m)
 	}
-	c.Write(ctx, websocket.MessageText, []byte(`{"t":"search","n":4,"v":"lantern"}`))
+	c.Write(ctx, websocket.MessageText, []byte(`{"t":"search","n":4,"v":"tank"}`))
 	groups := map[string]int{}
 	var first string
 	for len(groups) < 3 {
@@ -154,16 +154,16 @@ func TestSearchMessages(t *testing.T) {
 			first = items[0].(map[string]any)["id"].(string)
 		}
 	}
-	if groups["jellyfin"] != 1 || groups["roon"] != 1 || groups["youtube"] != 1 || first != "jellyfin:lantern-season" {
+	if groups["jellyfin"] != 1 || groups["roon"] != 0 || groups["youtube"] != 0 || first != "jellyfin:tank-girl" { // each source answers, with or without results
 		t.Fatalf("groups = %v, first = %q", groups, first)
 	}
 	c.Write(ctx, websocket.MessageText, []byte(`{"t":"play","n":5,"id":"`+first+`"}`))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if st := r.State(); st.Now != nil && st.Now.Title == "Lantern Season" {
+		if st := r.State(); st.Now != nil && st.Now.Title == "Tank Girl" {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("now = %+v, want Lantern Season", r.State().Now)
+	t.Fatalf("now = %+v, want Tank Girl", r.State().Now)
 }

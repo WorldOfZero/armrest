@@ -7,6 +7,8 @@ import (
 	_ "embed"
 	"fmt"
 	"hash/fnv"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -40,22 +42,23 @@ func Room() (*config.Config, map[string]device.Device, map[string]*fake.Device) 
 	fakes["projector"].Set(func(s *device.State) { s.Power = device.PowerOn })
 	fakes["shield"].Set(func(s *device.State) {
 		s.Power, s.App = device.PowerOn, "jellyfin"
-		s.Now = &device.NowPlaying{Title: "The Long Quiet", Subtitle: "2024 · drama", Art: "/art/demo/the-long-quiet",
-			Playing: true, Position: 41*60 + 12, Duration: 112 * 60, Since: now}
+		s.Now = &device.NowPlaying{Title: "I Saw the TV Glow", Subtitle: "2024 · drama", Art: "/art/demo/i-saw-the-tv-glow",
+			Playing: true, Position: 41*60 + 12, Duration: 100 * 60, Since: now}
 	})
 	fakes["xbox"].Set(func(s *device.State) {
 		s.App = "home"
 		s.Now = nil
 	})
-	// A queue of made-up tracks; the first plays, paused.
+	// A queue of real tracks; the first plays, paused. The tracks of an
+	// album share its art.
 	fakes["music"].SetQueue([]device.QueueItem{
-		{ID: "1", Title: "Paper Lanterns", Subtitle: "Harbor Lights · Low Tide", Art: "/art/demo/paper-lanterns", Length: 241},
-		{ID: "2", Title: "Salt and Signal", Subtitle: "Harbor Lights · Low Tide", Art: "/art/demo/salt-and-signal", Length: 198},
-		{ID: "3", Title: "Northbound", Subtitle: "The Quiet Rooms · Field Notes", Art: "/art/demo/northbound", Length: 263},
-		{ID: "4", Title: "Glasshouse", Subtitle: "Mira Sol · Glasshouse", Art: "/art/demo/glasshouse", Length: 225},
-		{ID: "5", Title: "Small Hours", Subtitle: "Mira Sol · Glasshouse", Art: "/art/demo/small-hours", Length: 204},
-		{ID: "6", Title: "Ferris Light", Subtitle: "Coastline Club · Summer Static", Art: "/art/demo/ferris-light", Length: 187},
-		{ID: "7", Title: "Weathervane", Subtitle: "The Quiet Rooms · Field Notes", Art: "/art/demo/weathervane", Length: 251},
+		{ID: "1", Title: "Below", Subtitle: "Leprous · Pitfalls", Art: "/art/demo/pitfalls", Length: 361},
+		{ID: "2", Title: "Of Mind - Nocturne", Subtitle: "TesseracT · Altered State", Art: "/art/demo/altered-state", Length: 343},
+		{ID: "3", Title: "Bloodmeat", Subtitle: "Protest the Hero · Fortress", Art: "/art/demo/fortress", Length: 283},
+		{ID: "4", Title: "Elegy", Subtitle: "Shadow of Intent · Elegy", Art: "/art/demo/elegy", Length: 300},
+		{ID: "5", Title: "Luminary", Subtitle: "TesseracT · Sonder", Art: "/art/demo/sonder", Length: 290},
+		{ID: "6", Title: "Alleviate", Subtitle: "Leprous · Pitfalls", Art: "/art/demo/pitfalls", Length: 223},
+		{ID: "7", Title: "Sequoia Throne", Subtitle: "Protest the Hero · Fortress", Art: "/art/demo/fortress", Length: 230},
 	})
 	fakes["music"].Set(func(s *device.State) {
 		if s.Now != nil {
@@ -65,29 +68,30 @@ func Room() (*config.Config, map[string]device.Device, map[string]*fake.Device) 
 	return cfg, devs, fakes
 }
 
-// Lyrics are the lyrics of the demo: made-up synced lines for the first
-// track of the queue, none for the others.
+// Lyrics are the lyrics of the demo, for the first track of the queue:
+// <track>.lrc of ArtDir (below.lrc), synced lyrics in the LRC format, for
+// renders with the real words, which stay out of the repo like the art.
+// With no file, they are lines that say what the view does, in time.
 func Lyrics(track string) lyrics.Lyrics {
-	if track != "Paper Lanterns" {
+	if track != "Below" {
 		return lyrics.Lyrics{}
 	}
-	return lyrics.Lyrics{Found: true, Synced: lyrics.ParseLRC(`[00:58.00] We hung the lanterns on the line
-[01:04.00] Paper moons above the tide
-[01:10.00] Every window full of light
-[01:16.00] And the harbor holding still tonight
-[01:23.00] Oh, the boats come in slow
-[01:29.00] Carry all we used to know
-[01:35.00] Paper lanterns, burning low
-[01:41.00] Light the way, and let it go
+	if ArtDir != "" {
+		if b, err := os.ReadFile(filepath.Join(ArtDir, strings.ToLower(track)+".lrc")); err == nil {
+			return lyrics.Lyrics{Found: true, Synced: lyrics.ParseLRC(string(b))}
+		}
+	}
+	return lyrics.Lyrics{Found: true, Synced: lyrics.ParseLRC(`[00:58.00] The lyrics of the song show here
+[01:04.00] One line at a time, in time with the song
+[01:10.00] The line that plays now is bright
+[01:16.00] The lines before it fade
+[01:23.00] And the next lines wait below
+[01:29.00] They come from LRCLIB, by the title and the artist
+[01:35.00] A song with no synced lyrics shows its plain text
+[01:41.00] And a song with none says so
 [01:50.00]
-[02:02.00] Salt on the railing, rope in our hands
-[02:08.00] Counting the stars like grains of sand
-[02:14.00] You said the dark was only a door
-[02:20.00] We left it open, wanting more
-[02:27.00] Oh, the boats come in slow
-[02:33.00] Carry all we used to know
-[02:39.00] Paper lanterns, burning low
-[02:45.00] Light the way, and let it go`)}
+[02:02.00] A tap on lyrics again goes back to the cover
+[02:08.00] The demo has lyrics for this track only`)}
 }
 
 // Scener turns on demo scenes, which do nothing, and works demo controls:
@@ -153,8 +157,22 @@ func (s *Scener) set(entity, st string) {
 	}
 }
 
-// Art draws a flat, made-up cover in the Metro style for a name.
+// ArtDir, when set, is a folder of art for the demo: <name>.jpg, .png or
+// .webp, such as pitfalls.jpg or i-saw-the-tv-glow.jpg. It is for renders
+// with real art, which stays out of the repo. A name with no file there
+// gets a drawn cover.
+var ArtDir string
+
+// Art returns the art of a name: the file of ArtDir, or a flat cover in
+// the Metro style, drawn from the name.
 func Art(ctx context.Context, name string) (string, []byte, error) {
+	if ArtDir != "" && !strings.ContainsAny(name, "/\\.") {
+		for ext, typ := range map[string]string{".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"} {
+			if b, err := os.ReadFile(filepath.Join(ArtDir, name+ext)); err == nil {
+				return typ, b, nil
+			}
+		}
+	}
 	h := fnv.New32a()
 	h.Write([]byte(name))
 	v := h.Sum32()

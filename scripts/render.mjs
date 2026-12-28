@@ -4,6 +4,10 @@
 //   node scripts/render.mjs <base URL> <output dir>
 //
 // Start the demo first: bin/armrest -demo -listen :8090
+// For real art, start it with -demo-art <folder>: <name>.jpg for each art
+// name of internal/demo (pitfalls.jpg, i-saw-the-tv-glow.jpg, line-goes-up.jpg,
+// ...), and below.lrc for the lyrics of the first track. The folder stays
+// out of the repo; the renders show the art and the lyrics.
 import { spawn } from "node:child_process";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
@@ -70,7 +74,7 @@ await shot("seek", `${base}/?page=now`, `(() => { const b = document.querySelect
   const o = (x) => ({ bubbles: true, pointerId: 1, isPrimary: true, clientX: x, clientY: r.top + 2 });
   b.dispatchEvent(new PointerEvent("pointerdown", o(r.left + r.width * 0.3)));
   b.dispatchEvent(new PointerEvent("pointermove", o(r.left + r.width * 0.7))); })()`, 200);
-await shot("type", `${base}/?page=pad`, `(() => { const t = document.querySelector("#text"); document.querySelector("#textrow").classList.add("on"); t.value = "the long qu"; })()`);
+await shot("type", `${base}/?page=pad`, `(() => { const t = document.querySelector("#text"); document.querySelector("#textrow").classList.add("on"); t.value = "i saw the tv"; })()`);
 // Start the Xbox activity: the progress line shows each device.
 await shot("starting", `${base}/?page=watch`, tap('[data-a="act:xbox"]'), 200);
 // Back to the Shield, so the demo ends as it began.

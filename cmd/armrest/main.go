@@ -59,6 +59,7 @@ func main() {
 	}
 	cfgPath := flag.String("config", "", "the setup file")
 	demoMode := flag.Bool("demo", false, "serve the demo room with fake devices")
+	demoArt := flag.String("demo-art", "", "a folder of art for the demo, <name>.jpg (kept out of the repo)")
 	listen := flag.String("listen", ":8080", "the address to listen on")
 	stateDir := flag.String("state", "state", "the directory for tokens and certificates")
 	httpsAddr := flag.String("https", "", "the address for HTTPS with the Tailscale certificate, such as :443")
@@ -74,6 +75,7 @@ func main() {
 	if *demoMode {
 		cfg, devs, fakes := demo.Room()
 		r = room.New(cfg, devs, demo.NewScener(), log.Printf)
+		demo.ArtDir = *demoArt
 		art["demo"] = demo.Art
 		var entries []search.Entry
 		for _, sr := range cfg.Search {
