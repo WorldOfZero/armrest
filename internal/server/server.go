@@ -35,7 +35,8 @@ type Server struct {
 // Handler returns the HTTP handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.page)
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { s.page(w, r, s.App.Page, s.App.PageGz) })
+	mux.HandleFunc("GET /lite", func(w http.ResponseWriter, r *http.Request) { s.page(w, r, s.App.Lite, s.App.LiteGz) })
 	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		w.Header().Set("Cache-Control", "no-cache")
@@ -65,7 +66,7 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-func (s *Server) page(w http.ResponseWriter, r *http.Request) {
+func (s *Server) page(w http.ResponseWriter, r *http.Request, page, pageGz []byte) {
 	etag := `"` + s.App.Version + `"`
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
@@ -77,10 +78,10 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 		h.Set("Content-Encoding", "gzip")
-		w.Write(s.App.PageGz)
+		w.Write(pageGz)
 		return
 	}
-	w.Write(s.App.Page)
+	w.Write(page)
 }
 
 func (s *Server) art(w http.ResponseWriter, r *http.Request) {

@@ -20,8 +20,12 @@ type App struct {
 	Version string
 	Page    []byte
 	PageGz  []byte
-	SW      []byte
-	Files   map[string][]byte // other static files, by path
+	// Lite is the lite page (lite.html), for old browsers such as
+	// Internet Explorer on Windows Phone. It has no service worker.
+	Lite   []byte
+	LiteGz []byte
+	SW     []byte
+	Files  map[string][]byte // other static files, by path
 }
 
 func read(name string) string {
@@ -34,13 +38,16 @@ func read(name string) string {
 
 // Build builds the app.
 func Build() *App {
-	css, js, page := read("app.css"), read("app.js"), read("index.html")
-	h := sha256.Sum256([]byte(css + js + page + read("sw.js")))
+	css, js, page, icons := read("app.css"), read("app.js"), read("index.html"), read("icons.js")
+	lcss, ljs, lite := read("lite.css"), read("lite.js"), read("lite.html")
+	h := sha256.Sum256([]byte(css + js + page + icons + read("sw.js") + lcss + ljs + lite))
 	v := hex.EncodeToString(h[:6])
-	page = strings.NewReplacer("{{VERSION}}", v, "{{CSS}}", css, "{{JS}}", js).Replace(page)
+	page = strings.NewReplacer("{{VERSION}}", v, "{{CSS}}", css, "{{ICONS}}", icons, "{{JS}}", js).Replace(page)
+	lite = strings.NewReplacer("{{VERSION}}", v, "{{CSS}}", lcss, "{{ICONS}}", icons, "{{JS}}", ljs).Replace(lite)
 	a := &App{
 		Version: v,
 		Page:    []byte(page),
+		Lite:    []byte(lite),
 		SW:      []byte(strings.ReplaceAll(read("sw.js"), "{{VERSION}}", v)),
 		Files: map[string][]byte{
 			"/manifest.webmanifest": []byte(read("manifest.webmanifest")),
@@ -57,10 +64,14 @@ func Build() *App {
 			"/fonts/LICENSE.txt":            []byte(read("fonts/LICENSE.txt")),
 		},
 	}
+	a.PageGz, a.LiteGz = gz(a.Page), gz(a.Lite)
+	return a
+}
+
+func gz(b []byte) []byte {
 	var buf bytes.Buffer
 	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-	zw.Write(a.Page)
+	zw.Write(b)
 	zw.Close()
-	a.PageGz = buf.Bytes()
-	return a
+	return buf.Bytes()
 }

@@ -56,6 +56,16 @@ An Android phone or small tablet that stays on the couch and on a charger:
 - The screen stays on dimly, or wakes when someone picks the device up.
 - Later, a small native Android app can use the physical volume buttons, and can act as a Bluetooth keyboard for the Shield ([[devices#The phone as a Bluetooth keyboard (later)]]).
 
+## Old browsers: the lite page
+
+Old browsers, such as Internet Explorer 11 on Windows Phone 8.1 (a Lumia 930), cannot run the web app. Before its own script runs, the page tests for CSS variables and `Promise`, and sends a browser without them to `/lite`.
+
+- The lite page (`lite.html`, `lite.css`, `lite.js`) is plain ES5, with no CSS variables, no grid and no service worker. It talks the same protocol as the web app, and shares the glyphs of the tiles (`icons.js`).
+- It has the pages watch, pad, now, apps and room, and the volume. It has no panorama, no ambient view, no pull of the pages and no pad gestures: a swipe on the pad moves and holds, and a tap selects at once.
+- The hardware Back key of the phone sends back to the device: the page keeps one history entry above itself.
+- Old phones do not trust the certificate of the tailnet name, so they open the plain HTTP address on the LAN (`http://<sidecar address>:8080/lite`).
+- `node scripts/check-lite.mjs <base URL> <output dir>` drives the lite page in headless Chromium against the demo, with `window.CSS` taken away. It is not Internet Explorer: test changes on the phone.
+
 ## Later: native apps
 
 - Android: the volume buttons, real haptics, a quick tile, and a lock screen control.

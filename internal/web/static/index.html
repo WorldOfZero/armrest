@@ -13,8 +13,11 @@
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.png">
 <script>
+// An old browser, such as Internet Explorer on Windows Phone, cannot run
+// this page: it opens the lite page (lite.html) at once.
+if (!window.CSS || !CSS.supports || !CSS.supports("--a", "0") || !window.Promise) location.replace("/lite" + location.search);
 // Connect first: the WebSocket opens before anything else runs (design/clients.md).
-window.AR_WS = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+else window.AR_WS = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
 </script>
 <style>{{CSS}}</style>
 </head>
@@ -52,6 +55,7 @@ window.AR_WS = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://
 </div>
 <div id="toast"></div>
 <div id="amb"><div class="bg"></div><div class="hd"></div><div class="art"></div><div class="tt"></div><div class="sub"></div><div class="bar"><i></i></div></div>
+<script>{{ICONS}}</script>
 <script>{{JS}}</script>
 </body>
 </html>
