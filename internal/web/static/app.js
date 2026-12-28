@@ -31,7 +31,7 @@
   function openingPage(s) {
     if (saved && Date.now() - saved.t < 120000) return saved.p;
     if (!s || !s.activity || s.activity === "off") return "watch";
-    return s.kind === "listen" ? "now" : "pad";
+    return s.pad ? "pad" : "now";
   }
 
   // ---- The connection. ----
@@ -154,6 +154,25 @@
     el.addEventListener("pointerleave", end);
   }
 
+  // ---- Pages: apps only when a device has apps; pad only when the
+  // activity has a pad device (not for music), or while one starts. ----
+  let padSoon = 0;
+  function syncPages(s) {
+    const pad = !!(s && s.pad) || Date.now() < padSoon;
+    const pages = ALL_PAGES.filter((q) => (q !== "apps" || (s && s.apps && s.apps.length)) && (q !== "pad" || pad));
+    if (pages.join() === PAGES.join()) return;
+    PAGES = pages;
+    if (!PAGES.includes(page)) go(page === "pad" && s && s.now ? "now" : "watch", true);
+    else go(page, true);
+  }
+  // toPad shows pad at once, before the state says the activity has it.
+  function toPad() {
+    padSoon = Date.now() + 8000;
+    setTimeout(() => state && syncPages(state), 8100);
+    syncPages(state);
+    go("pad");
+  }
+
   // ---- Pivots. ----
   // go shows page p. dir is "fwd" (the next page of the ring: a swipe to
   // the left, or a tap on a header, which is always to the right) or
@@ -195,11 +214,14 @@
   const NOSTART = "#surface, #textrow, #vol, #bar, .ib";
   function dragEls() { return [$("#p-" + page), nav]; }
   app.addEventListener("pointerdown", (e) => {
-    drag = e.target.closest(NOSTART) ? null : { x: e.clientX, y: e.clientY, t: Date.now(), on: false, dx: 0 };
+    const edge = padEdge(e);
+    drag = !edge && e.target.closest(NOSTART) ? null : { x: e.clientX, y: e.clientY, t: Date.now(), on: false, dx: 0, edge };
   });
   app.addEventListener("pointermove", (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    // From an edge of the pad, only a pull inward moves the page.
+    if (drag.edge && !drag.on && Math.abs(dx) >= 12 && Math.sign(dx) !== drag.edge) { drag = null; return; }
     if (!drag.on) {
       if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
       if (Math.abs(dx) < 12 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
@@ -262,16 +284,27 @@
   const DOUBLE = 250;
   let selWait = null, tapAt = 0;
   const loaded = () => !!(state && state.pad && state.now && state.now.title && state.now.device === state.pad.device);
+  // Ways off the pad, without reaching for the headers: a pull that starts
+  // at the left or right edge of the pad and goes inward moves the page
+  // (as from the edge of a book), and so does a swipe of two fingers.
+  // padEdge is 1 at the left edge (a pull to the right), -1 at the right.
+  const EDGE = 36;
+  function padEdge(e) {
+    if (!e.target.closest || !e.target.closest("#surface")) return 0;
+    const r = surface.getBoundingClientRect();
+    return e.clientX - r.left < EDGE ? 1 : r.right - e.clientX < EDGE ? -1 : 0;
+  }
   surface.addEventListener("pointerdown", (e) => {
     touched = true;
     if (g && e.pointerId !== g.id) {
-      // A second finger: a tap of two fingers, unless a swipe moves.
+      // A second finger: a tap of two fingers, or a swipe of two fingers
+      // that changes the page.
       if (!g.key) g.two = true;
       return;
     }
     surface.setPointerCapture(e.pointerId);
     const r = surface.getBoundingClientRect();
-    g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, r, key: null, hb: null, t: Date.now() };
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, r, key: null, hb: null, t: Date.now(), edge: padEdge(e) };
     dot.style.left = e.clientX - r.left + "px"; dot.style.top = e.clientY - r.top + "px";
     dot.classList.add("on");
     if (selWait && Date.now() - tapAt < DOUBLE) {
@@ -282,7 +315,22 @@
     }
   });
   surface.addEventListener("pointermove", (e) => {
-    if (!g || e.pointerId !== g.id || g.two || g.dbl) return;
+    if (!g || e.pointerId !== g.id || g.dbl) return;
+    if (g.two) {
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+      if (!g.paged && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+        g.paged = true;
+        const i = PAGES.indexOf(page);
+        go(PAGES[(i + (dx < 0 ? 1 : PAGES.length - 1)) % PAGES.length], false, dx < 0 ? "fwd" : "back");
+        vibrate(8);
+      }
+      return;
+    }
+    // A pull from an edge belongs to the page: the pad lets it go.
+    if (g.edge && drag && drag.edge) {
+      if (drag.on) { g = null; dot.classList.remove("on"); return; }
+      if (Math.sign(e.clientX - g.x0) === g.edge && Math.abs(e.clientX - g.x0) >= Math.abs(e.clientY - g.y0)) return;
+    }
     dot.style.left = e.clientX - g.r.left + "px"; dot.style.top = e.clientY - g.r.top + "px";
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < STEP) return;
@@ -303,7 +351,7 @@
     const still = Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < STEP;
     if (g.key) send({ t: "k", k: g.key, p: "up" });
     else if (g.dbl) { /* sent at the second finger down */ }
-    else if (g.two) { if (e.type === "pointerup" && still) { send({ t: "k", k: "back", p: "tap" }); flash(); vibrate(8); } }
+    else if (g.two) { if (e.type === "pointerup" && still && !g.paged) { send({ t: "k", k: "back", p: "tap" }); flash(); vibrate(8); } }
     else if (e.type === "pointerup") {
       if (loaded()) {
         tapAt = Date.now();
@@ -367,7 +415,7 @@
     if (p && !p.field && document.activeElement !== text) hideText();
   }
   function askText() {
-    if (page !== "pad") go("pad");
+    if (page !== "pad") toPad();
     text.value = ""; typed = "";
     textRow.classList.add("on"); text.classList.add("ask");
     text.focus();
@@ -509,7 +557,7 @@
       if (t === "act") {
         send({ t: "act", id }, el);
         const a = state && state.activities.find((x) => x.id === id);
-        if (id !== "off") go(a && a.kind === "listen" ? "now" : "pad");
+        if (id !== "off") { if (a && a.pad) toPad(); else go("now"); }
         if (state) { state.activity = id; starting = a ? a.label : id; render(); }
       } else if (t === "media") { send({ t: "media", a: id }, el); if (id === "play-pause") guessPlay(); }
       else if (t === "scene") send({ t: "scene", id }, el);
@@ -537,7 +585,7 @@
       else if (t === "app") {
         const [d, a] = id.split("/");
         send({ t: "app", d, id: a }, el);
-        go("pad");
+        toPad();
       }
     }
   }
@@ -750,11 +798,7 @@
     // apps: the tiles of Windows Phone 7, one color each, the name at the
     // bottom left. One tap opens the app, and turns the room on first.
     const apps = s.apps || [];
-    const pages = ALL_PAGES.filter((q) => q !== "apps" || apps.length);
-    if (pages.join() !== PAGES.join()) {
-      PAGES = pages;
-      go(PAGES.includes(page) ? page : "watch", true);
-    }
+    syncPages(s);
     $("#p-apps").innerHTML = apps.length ? `<div class="tiles">${apps.map((a) =>
       `<button class="tile app t" data-a="app:${esc(a.device)}/${esc(a.id)}"${a.color ? ` style="--c:${esc(a.color)}"` : ""}>${glyph(a.icon) || `<span class="ic">${esc((a.label[0] || "").toLowerCase())}</span>`}${esc(a.label)}</button>`
     ).join("")}</div>` : "";

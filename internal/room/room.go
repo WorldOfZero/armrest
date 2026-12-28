@@ -233,7 +233,7 @@ func (r *Room) State() State {
 		st.Devices = append(st.Devices, DevInfo{ID: id, Label: r.label(id), State: s})
 	}
 	for _, a := range r.cfg.Activities {
-		st.Activities = append(st.Activities, Activity{ID: a.ID, Label: a.Label, Hint: a.Hint, Kind: a.Kind})
+		st.Activities = append(st.Activities, Activity{ID: a.ID, Label: a.Label, Hint: a.Hint, Kind: a.Kind, Pad: a.Pad != ""})
 	}
 	for _, s := range r.cfg.Scenes {
 		st.Scenes = append(st.Scenes, Scene{ID: s.ID, Label: s.Label})

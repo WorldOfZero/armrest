@@ -35,6 +35,8 @@ type Activity struct {
 	Label string `json:"label"`
 	Hint  string `json:"hint,omitempty"`
 	Kind  string `json:"kind"`
+	// Pad: the activity has a device for the pad, so the pad page shows.
+	Pad bool `json:"pad,omitempty"`
 }
 
 // Step statuses.
