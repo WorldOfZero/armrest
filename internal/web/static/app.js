@@ -41,6 +41,8 @@
     close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     cc: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M10.5 10a2.5 2.5 0 1 0 0 4M17.5 10a2.5 2.5 0 1 0 0 4"/></svg>',
     play: '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>',
+    back10: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"/><text x="12.5" y="15.5" text-anchor="middle">10</text></svg>',
+    fwd30: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/><text x="11.5" y="15.5" text-anchor="middle">30</text></svg>',
     pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
   };
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -217,7 +219,7 @@
   // the seek bar, and the round buttons, which act on finger down; on the
   // pad page that leaves the headers and the line of what plays.
   let drag = null, dragEnd = 0;
-  const NOSTART = "#surface, #text, #vol, #bar, .ib";
+  const NOSTART = "#surface, #textrow, #vol, #bar, .ib";
   function dragEls() { return [$("#p-" + page), nav]; }
   app.addEventListener("pointerdown", (e) => {
     drag = e.target.closest(NOSTART) ? null : { x: e.clientX, y: e.clientY, t: Date.now(), on: false, dx: 0 };
@@ -349,9 +351,9 @@
   }));
 
   // ---- Type: the phone keyboard types on the screen. ----
-  const text = $("#text");
+  const text = $("#text"), textRow = $("#textrow");
   $("#typebtn").addEventListener("click", () => {
-    text.classList.add("on"); text.value = ""; typed = ""; text.focus();
+    textRow.classList.add("on"); text.value = ""; typed = ""; text.focus();
   });
   // The device inserts what it gets, so the phone sends the change from
   // what it sent before: letters deleted at the end, then letters added.
@@ -364,9 +366,20 @@
     typed = text.value;
     send({ t: "txt", v: text.value, del: was.length - p, ins: now.slice(p).join("") });
   });
-  text.addEventListener("keydown", (e) => { if (e.key === "Enter") { send({ t: "k", k: "select", p: "tap" }); text.blur(); } });
+  // Go on the phone keyboard is enter on the screen: it sends the search.
+  text.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send({ t: "k", k: "enter", p: "tap" }); text.blur(); } });
   text.addEventListener("blur", hideText);
-  function hideText() { text.classList.remove("on", "ask"); }
+  function hideText() { textRow.classList.remove("on"); text.classList.remove("ask"); }
+  // Clear deletes all that was typed, on the screen too. The button keeps
+  // the focus in the field, so the keyboard stays open.
+  const clearBtn = $("#clear");
+  clearBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
+  clearBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    const n = [...typed].length;
+    if (n) send({ t: "txt", v: "", del: n, ins: "" });
+    text.value = ""; typed = ""; vibrate(8); text.focus();
+  });
 
   // When the pad device shows its keyboard (a search field on the Shield),
   // the phone opens its own: the field shows on the pad, and it gets the
@@ -383,7 +396,7 @@
   function askText() {
     if (page !== "pad") go("pad");
     text.value = ""; typed = "";
-    text.classList.add("on", "ask");
+    textRow.classList.add("on"); text.classList.add("ask");
     text.focus();
     setTimeout(() => text.classList.remove("ask"), 1500);
   }
@@ -527,6 +540,7 @@
         if (state) { state.activity = id; starting = a ? a.label : id; render(); }
       } else if (t === "media") { send({ t: "media", a: id }, el); if (id === "play-pause") guessPlay(); }
       else if (t === "scene") send({ t: "scene", id }, el);
+      else if (t === "skip") skip(+id);
       else if (t === "key") send({ t: "k", k: id, p: "tap" }, el);
       else if (t === "cc") {
         // The captions key opens a subtitles panel in apps such as YouTube,
@@ -721,11 +735,13 @@
         `<div id="napp">${esc(nw.app ? nw.label + " · " + nw.app : nw.label)}</div>` +
         `<div id="ntitle">${esc(nw.title)}</div><div id="nsub">${esc(nw.subtitle || "")}</div>` +
         `<div id="bar"><i></i></div><div id="times"><span id="tpos"></span><span>${fmt(nw.duration)}</span></div>` +
-        `<div class="row"><button class="ib t" data-a="media:previous"><i>${ICON.prev}</i></button>` +
-        `<button class="ib big t${nw.assumed ? " as" : ""}" data-a="media:play-pause"><i>${nw.playing ? ICON.pause : ICON.play}</i></button>` +
-        `<button class="ib t" data-a="media:next"><i>${ICON.next}</i></button></div>` +
+        // A film or a video skips back 10 s and on 30 s around play; music
+        // goes to the previous and the next track.
+        (s.kind === "watch" ? playRow(nw, "skip:-10", ICON.back10, "skip:30", ICON.fwd30) : playRow(nw, "media:previous", ICON.prev, "media:next", ICON.next)) +
         // Subtitles: the captions key of Android TV, in the apps that know it.
-        (s.kind === "watch" && s.pad ? `<div class="row sub"><button class="ib t${Date.now() < ccOpen ? " as" : ""}" data-a="cc"><i>${Date.now() < ccOpen ? ICON.close : ICON.cc}</i>${Date.now() < ccOpen ? "close subtitles" : "subtitles"}</button></div>` : "");
+        (s.kind === "watch" ? `<div class="row sub"><button class="ib t" data-a="media:previous"><i>${ICON.prev}</i></button>` +
+          (s.pad ? `<button class="ib t${Date.now() < ccOpen ? " as" : ""}" data-a="cc"><i>${Date.now() < ccOpen ? ICON.close : ICON.cc}</i>${Date.now() < ccOpen ? "close subtitles" : "subtitles"}</button>` : "") +
+          `<button class="ib t" data-a="media:next"><i>${ICON.next}</i></button></div>` : "");
       tick();
     } else if (nw && nw.app) {
       $("#p-now").innerHTML = `<p class="empty">${esc(nw.label)} shows <b>${esc(nw.app)}</b></p>`;
@@ -807,11 +823,33 @@
   }
 
   // The position moves forward on the phone; the server sends only changes.
+  function playRow(nw, a1, i1, a2, i2) {
+    return `<div class="row"><button class="ib t" data-a="${a1}"><i>${i1}</i></button>` +
+      `<button class="ib big t${nw.assumed ? " as" : ""}" data-a="media:play-pause"><i>${nw.playing ? ICON.pause : ICON.play}</i></button>` +
+      `<button class="ib t" data-a="${a2}"><i>${i2}</i></button></div>`;
+  }
+  // nowPos is the position of what plays now, in seconds.
+  function nowPos(nw) {
+    let pos = nw.position || 0;
+    if (nw.playing && nw.since) pos += (Date.now() - Date.parse(nw.since)) / 1000;
+    return nw.duration ? Math.min(pos, nw.duration) : pos;
+  }
+  // skip seeks by n seconds from the shown position. The new position
+  // shows at once, so quick taps add up; the device confirms it.
+  function skip(n) {
+    const nw = state && state.now;
+    if (!nw) return;
+    let pos = Math.max(0, nowPos(nw) + n);
+    if (nw.duration) pos = Math.min(pos, nw.duration - 1);
+    pos = Math.round(pos);
+    send({ t: "seek", pos });
+    nw.position = pos; nw.since = new Date().toISOString();
+    tick();
+  }
   function tick() {
     const nw = state && state.now, bar = $("#bar i"), tp = $("#tpos");
     if (!nw || !bar) return;
-    let pos = nw.position;
-    if (nw.playing && nw.since) pos += (Date.now() - Date.parse(nw.since)) / 1000;
+    let pos = nowPos(nw);
     if (seekPos !== null) pos = seekPos;
     if (nw.duration) { pos = Math.min(pos, nw.duration); bar.style.width = (100 * pos / nw.duration) + "%"; }
     tp.textContent = fmt(pos);

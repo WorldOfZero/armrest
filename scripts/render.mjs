@@ -70,7 +70,7 @@ await shot("seek", `${base}/?page=now`, `(() => { const b = document.querySelect
   const o = (x) => ({ bubbles: true, pointerId: 1, isPrimary: true, clientX: x, clientY: r.top + 2 });
   b.dispatchEvent(new PointerEvent("pointerdown", o(r.left + r.width * 0.3)));
   b.dispatchEvent(new PointerEvent("pointermove", o(r.left + r.width * 0.7))); })()`, 200);
-await shot("type", `${base}/?page=pad`, `(() => { const t = document.querySelector("#text"); t.classList.add("on"); t.value = "the long qu"; })()`);
+await shot("type", `${base}/?page=pad`, `(() => { const t = document.querySelector("#text"); document.querySelector("#textrow").classList.add("on"); t.value = "the long qu"; })()`);
 // Start the Xbox activity: the progress line shows each device.
 await shot("starting", `${base}/?page=watch`, tap('[data-a="act:xbox"]'), 200);
 // Back to the Shield, so the demo ends as it began.

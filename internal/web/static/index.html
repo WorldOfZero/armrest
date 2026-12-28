@@ -29,7 +29,7 @@ window.AR_WS = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://
       <section id="p-watch"></section>
       <section id="p-pad">
         <div id="target"></div>
-        <input id="text" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="type on the screen">
+        <div id="textrow"><input id="text" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="type on the screen"><button id="clear" aria-label="clear"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
         <div id="surface"><i class="cv u"></i><i class="cv r"></i><i class="cv d"></i><i class="cv l"></i><div id="dot"></div></div>
         <div class="row">
           <button class="ib t" data-k="back"><i><svg viewBox="0 0 24 24"><path d="M10 5 3 12l7 7M3 12h18"/></svg></i>back</button>

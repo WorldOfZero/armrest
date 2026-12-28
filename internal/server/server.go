@@ -48,6 +48,10 @@ func (s *Server) Handler() http.Handler {
 			ct = "application/manifest+json"
 		case strings.HasSuffix(p, ".png"):
 			ct = "image/png"
+		case strings.HasSuffix(p, ".woff2"):
+			ct = "font/woff2"
+		case strings.HasSuffix(p, ".txt"):
+			ct = "text/plain; charset=utf-8"
 		}
 		mux.HandleFunc("GET "+p, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", ct)

@@ -2,7 +2,7 @@
 // waits for the network; a new version loads in the background
 // (design/clients.md, Boot in milliseconds).
 const CACHE = "armrest-{{VERSION}}";
-const SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
+const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/fonts/selawik-light.woff2", "/fonts/selawik-regular.woff2", "/fonts/selawik-semibold.woff2"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

@@ -338,12 +338,12 @@ func (r *Room) controlStatus(x config.Control) string {
 	return ""
 }
 
-// appLabel is the label of the app tile of the device that opens app (a
-// package name), or app itself: the Shield reports packages, such as
+// appLabel is the label of the app tile of the device for app (a package
+// name, from Package or else Launch), or app itself: the Shield reports packages, such as
 // com.crunchyroll.crunchyroid.
 func (r *Room) appLabel(dev, app string) string {
 	for _, a := range r.cfg.Devices[dev].Apps {
-		if a.Launch == app {
+		if a.Package == app || a.Launch == app {
 			return a.Label
 		}
 	}

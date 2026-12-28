@@ -22,7 +22,7 @@ var keyPresets = map[string]map[device.Key]string{
 		device.KeyUp: "DPAD_UP", device.KeyDown: "DPAD_DOWN", device.KeyLeft: "DPAD_LEFT",
 		device.KeyRight: "DPAD_RIGHT", device.KeySelect: "DPAD_CENTER", device.KeyBack: "BACK",
 		device.KeyHome: "HOME", device.KeyMenu: "MENU", device.KeyPlayPause: "MEDIA_PLAY_PAUSE",
-		device.KeyCaptions: "CAPTIONS",
+		device.KeyCaptions: "CAPTIONS", device.KeyEnter: "ENTER",
 	},
 	// The Xbox integration.
 	"console": {

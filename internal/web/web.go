@@ -49,6 +49,12 @@ func Build() *App {
 			// a WebAPK, which opens links (and NFC tags) to the remote.
 			"/icon-192.png": []byte(read("icon-192.png")),
 			"/icon-512.png": []byte(read("icon-512.png")),
+			// Selawik, the open font of Microsoft with the metrics of Segoe
+			// UI (SIL Open Font License, fonts/LICENSE.txt).
+			"/fonts/selawik-light.woff2":    []byte(read("fonts/selawik-light.woff2")),
+			"/fonts/selawik-regular.woff2":  []byte(read("fonts/selawik-regular.woff2")),
+			"/fonts/selawik-semibold.woff2": []byte(read("fonts/selawik-semibold.woff2")),
+			"/fonts/LICENSE.txt":            []byte(read("fonts/LICENSE.txt")),
 		},
 	}
 	var buf bytes.Buffer

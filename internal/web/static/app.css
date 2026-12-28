@@ -1,3 +1,6 @@
+@font-face { font-family: "Selawik"; src: url(/fonts/selawik-light.woff2) format("woff2"); font-weight: 100 300; font-display: swap; }
+@font-face { font-family: "Selawik"; src: url(/fonts/selawik-regular.woff2) format("woff2"); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: "Selawik"; src: url(/fonts/selawik-semibold.woff2) format("woff2"); font-weight: 600 900; font-display: swap; }
 /* Armrest. Metro style: black, white, one accent, type as the structure ([[ui]]). */
 :root {
   --accent: #ff0097;
@@ -6,7 +9,7 @@
   --dim: #8a8a8a;
   --faint: #2a2a2a;
   --pad: 24px;
-  font-family: "Segoe UI", "Segoe WP", -apple-system, BlinkMacSystemFont, Roboto, "Open Sans", system-ui, sans-serif;
+  font-family: "Segoe UI", "Segoe WP", "Selawik", -apple-system, BlinkMacSystemFont, Roboto, "Open Sans", system-ui, sans-serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -95,13 +98,20 @@ main { flex: 1; overflow: hidden; position: relative; touch-action: pan-y; }
 #dot { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; pointer-events: none; transition: opacity .1s; }
 #dot.on { opacity: 1; }
 #dot.step { background: var(--accent); }
-#text { display: none; width: 100%; font: inherit; font-size: 22px; background: var(--fg); color: #000; border: 0; padding: 10px 12px; border-radius: 0; outline: none; }
-#text.on { display: block; }
+#textrow { display: none; position: relative; }
+#textrow.on { display: block; }
+#text { display: block; width: 100%; font: inherit; font-size: 22px; background: var(--fg); color: #000; border: 0; padding: 10px 52px 10px 12px; border-radius: 0; outline: none; }
 #text.ask { box-shadow: 0 0 0 3px var(--accent); }
+#clear { position: absolute; right: 0; top: 0; bottom: 0; width: 48px; background: none; border: 0; padding: 0; }
+#clear svg { width: 22px; height: 22px; fill: none; stroke: #000; stroke-width: 2.2; stroke-linecap: round; }
+#clear:active { background: #000; }
+#clear:active svg { stroke: var(--fg); }
 .row { display: flex; justify-content: space-between; align-items: center; }
 .ib { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); min-width: 56px; }
 .ib i { width: 52px; height: 52px; border: 2px solid var(--fg); border-radius: 50%; display: grid; place-items: center; }
 .ib svg { width: 24px; height: 24px; fill: none; stroke: var(--fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ib svg text { font: 600 7px/1 sans-serif; fill: var(--fg); stroke: none; }
+.ib.down svg text { fill: #000; }
 .ib.big i { width: 68px; height: 68px; }
 .ib.big svg { width: 30px; height: 30px; }
 .ib.dis { opacity: .3; }
@@ -128,7 +138,7 @@ main { flex: 1; overflow: hidden; position: relative; touch-action: pan-y; }
 /* room: scenes as tiles, and the state of each device. */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tile.app, .tile.ctl { position: relative; }
-.row.sub { margin-top: 18px; }
+.row.sub { margin-top: 18px; align-items: flex-start; }
 .tile.ctl { background: #1f1f1f; }
 .tile.ctl.lit { background: var(--accent); }
 .tile.ctl.as { opacity: .7; }

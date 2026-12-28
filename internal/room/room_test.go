@@ -536,3 +536,24 @@ func TestNowFallsBack(t *testing.T) {
 		t.Errorf("now = %+v, want the shield", n)
 	}
 }
+
+// TestAppLabelOfPackage: a tile that opens by deep link names the app by
+// its package, which the device reports.
+func TestAppLabelOfPackage(t *testing.T) {
+	r := &Room{cfg: &config.Config{Devices: map[string]config.Device{
+		"shield": {Apps: []config.App{
+			{ID: "yt", Label: "youtube", Launch: "vnd.youtube.launch://", Package: "com.google.android.youtube.tv"},
+			{ID: "mn", Label: "movie night", Launch: "org.worldofzero.movienight.tv"},
+		}},
+	}}}
+	for app, want := range map[string]string{
+		"com.google.android.youtube.tv": "youtube",
+		"vnd.youtube.launch://":         "youtube",
+		"org.worldofzero.movienight.tv": "movie night",
+		"com.other.app":                 "com.other.app",
+	} {
+		if got := r.appLabel("shield", app); got != want {
+			t.Errorf("appLabel(%q) = %q, want %q", app, got, want)
+		}
+	}
+}

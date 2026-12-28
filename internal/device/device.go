@@ -97,6 +97,8 @@ const (
 	KeyPlayPause Key = "play-pause"
 	// KeyCaptions turns subtitles on or off, in the apps that know it.
 	KeyCaptions Key = "captions"
+	// KeyEnter is the enter key: it sends the text of a search field.
+	KeyEnter Key = "enter"
 )
 
 // Press is how a key is pressed.

@@ -30,8 +30,8 @@ The UI has three requirements, in this order: speed, clarity, and the least numb
 | Page | What it has |
 |---|---|
 | **watch** | The activities as a list of large words: "shield", "xbox", "music", "off". Each has a grey line below, such as "jellyfin · youtube". The active one is in the accent color, and its grey line shows what plays now, such as "youtube · the title", with the thumbnail at the right. One tap starts it. |
-| **pad** | At the top, what plays now on the device of the pad: the thumbnail, the title, and the app and the subtitle (for YouTube, the channel). A tap on it opens **now**. When nothing plays, the line names the device and its app. Below is a large touch area. A tap selects, a swipe moves one step, and a swipe that stays down repeats. Under it is one row: back, home, menu, type, and play-pause. "type" opens the phone keyboard, and the text goes to the device as you type. When the device shows its own keyboard (a search field on the Shield), the phone opens the text field by itself, on the pad, with no tap: Chrome on Android opens the keyboard, and on an iPhone one tap on the field opens it. Two gestures on the touch area: a double tap is play-pause, and a tap of two fingers is back. While something is loaded on the device of the pad, a tap waits 250 ms before it selects, to tell it from a double tap; in menus a tap selects at once. |
-| **now** | What plays now: the art, the title in large thin text, the subtitle, the position, and previous, play-pause, and next. The position bar seeks: a finger on the bar shows a dot and the new time, and the seek goes when the finger lifts. The bar keeps the new position at once. When the device of the activity has nothing, now shows a device that plays, such as Roon started from its own app while the Shield is on, and its controls go to that device. |
+| **pad** | At the top, what plays now on the device of the pad: the thumbnail, the title, and the app and the subtitle (for YouTube, the channel). A tap on it opens **now**. When nothing plays, the line names the device and its app. Below is a large touch area. A tap selects, a swipe moves one step, and a swipe that stays down repeats. Under it is one row: back, home, menu, type, and play-pause. "type" opens the phone keyboard, and the text goes to the device as you type. Go on the phone keyboard is enter on the device, which sends a search; a clear button at the end of the field deletes all of the text, on the device too. When the device shows its own keyboard (a search field on the Shield), the phone opens the text field by itself, on the pad, with no tap: Chrome on Android opens the keyboard, and on an iPhone one tap on the field opens it. Two gestures on the touch area: a double tap is play-pause, and a tap of two fingers is back. While something is loaded on the device of the pad, a tap waits 250 ms before it selects, to tell it from a double tap; in menus a tap selects at once. |
+| **now** | What plays now: the art, the title in large thin text, the subtitle, the position, and previous, play-pause, and next. The position bar seeks: a finger on the bar shows a dot and the new time, and the seek goes when the finger lifts. The bar keeps the new position at once. When the device of the activity has nothing, now shows a device that plays, such as Roon started from its own app while the Shield is on, and its controls go to that device. For a film or a video, the row around play-pause skips back 10 s and on 30 s; previous and next are in the row below, with subtitles. For music the row is previous, play-pause, next. A skip shows the new position at once, so quick taps add up. |
 | **apps** | The apps of a device as the tiles of Windows Phone 7: a square of one color each, a white outline glyph in the middle (`icon` in the setup, or else a large thin initial), and the name at the bottom left. A glyph is a white trace of the real icon of the app (youtube, crunchyroll, tailscale, moonfin, movie-night), or a generic outline. One tap opens the app and shows **pad**. When the room is off, the tap first starts the activity of the device. The page shows only when a device has apps (`apps` in the setup). |
 | **room** | First the controls (`controls` in the setup: lights, switches and covers such as blinds), then the scenes, as square tiles (the tiles of Windows Phone 7). A control tile is in the accent color when it is on or open, and dark when it is off or closed, with the state that Home Assistant reports under its name. One tap turns a light on or off, or opens or closes the blinds. A control is outside the activities: it never turns the TV or another device on or off. One tap turns a scene on. |
 
@@ -48,6 +48,10 @@ The app opens on the page that the person most likely needs, so the first action
 | A listen activity | now |
 | Used in the last 2 minutes | the last page |
 
+## Font
+
+Selawik, the open font of Microsoft with the metrics of Segoe UI, in light, regular and semibold. The service worker caches it with the page, and the first paint does not wait for it (`font-display: swap`). A device with Segoe UI uses Segoe UI.
+
 ## Taps for each action
 
 From the moment the app is open. The goal is one tap for the common actions.
@@ -62,6 +66,8 @@ From the moment the app is open. The goal is one tap for the common actions.
 | Open an app on the Shield, also from off (apps page) | 1 |
 | A volume step, or mute (tap the number) | 1 |
 | Type a search on the Shield | 1, then type |
+| Send the search (Go on the phone keyboard) | 1 |
+| Skip back 10 s or on 30 s (now page) | 1 |
 | Play or pause the music (listen active) | 1 |
 | Fix the room after a change by hand | 1 |
 | Change from the Shield to the Xbox | 2 (swipe right on the headers, tap "xbox") |

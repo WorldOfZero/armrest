@@ -143,9 +143,17 @@ var ControlDomains = []string{"light", "switch", "cover"}
 type App struct {
 	ID    string `yaml:"id"`
 	Label string `yaml:"label"`
-	// Launch is an Android package name, such as
-	// com.google.android.youtube.tv, or a link that the device opens.
+	// Launch is what opens the app: a deep link that the app declares,
+	// such as vnd.youtube.launch://, or an Android package name, such as
+	// com.google.android.youtube.tv. A package name opens through the Play
+	// Store (market://launch?id=), which a change of the Play Store broke
+	// for many apps: use a deep link when the app has one.
 	Launch string `yaml:"launch"`
+	// Package is the Android package name of the app, such as
+	// com.google.android.youtube.tv. The device reports it for the app on
+	// the screen, and the room shows the label of the tile for it. Empty is
+	// Launch.
+	Package string `yaml:"package,omitempty"`
 	// Color is the color of the tile, such as "#1ba1e2". Empty is the
 	// accent color.
 	Color string `yaml:"color,omitempty"`
