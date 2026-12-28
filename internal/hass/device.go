@@ -183,7 +183,11 @@ func (d *Device) logPicture(e Entity) {
 		appID, _ := e.Attributes["app_id"].(string)
 		id, _ := e.Attributes["media_content_id"].(string)
 		kind, _ := e.Attributes["media_content_type"].(string)
-		d.c.logf("hass: %s: no picture for %q: entity_picture=%.120q entity_picture_local=%.120q app_name=%q app_id=%q media_content_id=%.120q media_content_type=%q", d.id, title, pic, local, app, appID, id, kind)
+		hint := ""
+		if strings.EqualFold(app, "youtube") {
+			hint = " (no YouTube key: set it for the thumbnails of YouTube)"
+		}
+		d.c.logf("hass: %s: no picture for %q%s: entity_picture=%.120q entity_picture_local=%.120q app_name=%q app_id=%q media_content_id=%.120q media_content_type=%q", d.id, title, hint, pic, local, app, appID, id, kind)
 	}
 }
 

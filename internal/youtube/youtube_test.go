@@ -1,8 +1,10 @@
 package youtube
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -13,7 +15,7 @@ func TestThumb(t *testing.T) {
 	searches := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		searches++
-		if r.URL.Query().Get("key") != "k" {
+		if r.Header.Get("X-Goog-Api-Key") != "k" || r.URL.Query().Has("key") {
 			http.Error(w, "no key", 403)
 			return
 		}
@@ -44,5 +46,49 @@ func TestThumb(t *testing.T) {
 	}
 	if searches != 2 {
 		t.Errorf("searches = %d, want 2", searches)
+	}
+}
+
+// TestFailedSearch: a failed search keeps the key out of the error, and
+// the finder does not search again before retryAfter.
+func TestFailedSearch(t *testing.T) {
+	var logs []string
+	f := New("secret-key", func(format string, a ...any) { logs = append(logs, fmt.Sprintf(format, a...)) })
+	f.base = "http://127.0.0.1:1" // nothing listens
+	done := make(chan struct{}, 4)
+	f.Thumb("A video", "A channel", func() { done <- struct{}{} })
+	select {
+	case <-done:
+	case <-time.After(6 * time.Second):
+		t.Fatal("no search")
+	}
+	if len(logs) != 1 || strings.Contains(logs[0], "secret-key") {
+		t.Fatalf("logs = %q", logs)
+	}
+	if u, ok := f.Thumb("A video", "A channel", func() { done <- struct{}{} }); !ok || u != "" {
+		t.Errorf("after a failure: %q %v, want no search", u, ok)
+	}
+	select {
+	case <-done:
+		t.Error("searched again before retryAfter")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestSameChannel(t *testing.T) {
+	for _, c := range []struct {
+		result, reported string
+		want             bool
+	}{
+		{"Jessie Gender", "Jessie Gender and Jessie Gender After Dark", true},
+		{"Jessie Gender After Dark", "Jessie Gender and Jessie Gender After Dark", true},
+		{"Lindsay Ellis", "lindsay  ellis", true},
+		{"Someone Else", "Lindsay Ellis", false},
+		{"Jessie", "Jessie Gender and Jessie Gender After Dark", false},
+		{"Anyone", "", true},
+	} {
+		if got := sameChannel(c.result, c.reported); got != c.want {
+			t.Errorf("sameChannel(%q, %q) = %v, want %v", c.result, c.reported, got, c.want)
+		}
 	}
 }

@@ -8,6 +8,7 @@ package youtube
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -27,7 +28,14 @@ type Finder struct {
 	mu      sync.Mutex
 	known   map[string]string // title and channel -> thumbnail, or "" for no match
 	pending map[string]bool
+	// failed is the time of the last failed search of a video: the finder
+	// waits retryAfter before it searches again, so a broken network or a
+	// spent quota does not search on each change of the state.
+	failed map[string]time.Time
 }
+
+// retryAfter is the wait after a failed search.
+var retryAfter = 10 * time.Minute
 
 // New returns a finder with an API key of the YouTube Data API v3.
 func New(key string, logf func(string, ...any)) *Finder {
@@ -37,7 +45,7 @@ func New(key string, logf func(string, ...any)) *Finder {
 	return &Finder{
 		key: key, base: "https://www.googleapis.com/youtube/v3", logf: logf,
 		http:  &http.Client{Timeout: 5 * time.Second},
-		known: map[string]string{}, pending: map[string]bool{},
+		known: map[string]string{}, pending: map[string]bool{}, failed: map[string]time.Time{},
 	}
 }
 
@@ -54,17 +62,23 @@ func (f *Finder) Thumb(title, channel string, done func()) (string, bool) {
 	if u, ok := f.known[k]; ok {
 		return u, true
 	}
+	if t, ok := f.failed[k]; ok && time.Since(t) < retryAfter {
+		return "", true
+	}
 	if !f.pending[k] {
 		f.pending[k] = true
 		go func() {
 			u, err := f.search(title, channel)
 			if err != nil {
-				f.logf("youtube: %q: %v", title, err)
+				f.logf("youtube: %q: %v (next search in %s)", title, err, retryAfter)
 			}
 			f.mu.Lock()
 			delete(f.pending, k)
 			if err == nil {
 				f.known[k] = u
+				delete(f.failed, k)
+			} else {
+				f.failed[k] = time.Now()
 			}
 			f.mu.Unlock()
 			if done != nil {
@@ -78,7 +92,7 @@ func (f *Finder) Thumb(title, channel string, done func()) (string, bool) {
 func (f *Finder) search(title, channel string) (string, error) {
 	q := url.Values{
 		"part": {"snippet"}, "type": {"video"}, "maxResults": {"5"},
-		"q": {strings.TrimSpace(title + " " + channel)}, "key": {f.key},
+		"q": {strings.TrimSpace(title + " " + channel)},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -86,9 +100,17 @@ func (f *Finder) search(title, channel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// The key goes in a header, not in the URL, so it is in no log.
+	req.Header.Set("X-Goog-Api-Key", f.key)
 	resp, err := f.http.Do(req)
 	if err != nil {
-		return "", err
+		// The error of the client has the URL, with the key in it: keep the
+		// key out of the log.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return "", fmt.Errorf("search: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
@@ -113,7 +135,7 @@ func (f *Finder) search(title, channel string) (string, error) {
 		if norm(html.UnescapeString(sn.Title)) != norm(title) {
 			continue
 		}
-		if channel != "" && norm(html.UnescapeString(sn.ChannelTitle)) != norm(channel) {
+		if !sameChannel(html.UnescapeString(sn.ChannelTitle), channel) {
 			continue
 		}
 		for _, size := range []string{"high", "medium", "default"} {
@@ -123,6 +145,17 @@ func (f *Finder) search(title, channel string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// sameChannel tells that the channel of a result is the channel that the
+// Shield reports. For a video of two channels, the Shield reports both,
+// such as "A and A After Dark": the channel of the result is one of them.
+func sameChannel(result, reported string) bool {
+	r, c := norm(result), norm(reported)
+	if c == "" || r == c {
+		return true
+	}
+	return r != "" && (strings.HasPrefix(c, r+" and ") || strings.HasSuffix(c, " and "+r) || strings.HasPrefix(c, r+", ") || strings.Contains(c, ", "+r))
 }
 
 // norm is s in lower case with the spaces made one.
