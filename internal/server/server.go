@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,9 @@ import (
 // stateEvery is the shortest time between two state messages to a phone.
 const stateEvery = 50 * time.Millisecond
 
+// LyricsFunc returns the lyrics of a track, as JSON.
+type LyricsFunc func(ctx context.Context, track, artist, album string, duration float64) (any, error)
+
 // ArtFunc returns an image for the rest of an art path.
 type ArtFunc func(ctx context.Context, rest string) (contentType string, data []byte, err error)
 
@@ -28,8 +32,10 @@ type Server struct {
 	App     *web.App
 	Version string
 	// Art serves /art/<name>/<rest>, by name, such as "roon".
-	Art  map[string]ArtFunc
-	Logf func(string, ...any)
+	Art map[string]ArtFunc
+	// Lyrics serves /lyrics?track=&artist=&album=&duration=; nil is none.
+	Lyrics LyricsFunc
+	Logf   func(string, ...any)
 }
 
 // Handler returns the HTTP handler.
@@ -62,6 +68,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /ws", s.ws)
 	mux.HandleFunc("GET /art/{name}/{rest...}", s.art)
+	mux.HandleFunc("GET /lyrics", s.lyrics)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	return mux
 }
@@ -104,6 +111,28 @@ func (s *Server) art(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "max-age=86400")
 	w.Write(b)
+}
+
+func (s *Server) lyrics(w http.ResponseWriter, r *http.Request) {
+	if s.Lyrics == nil {
+		http.NotFound(w, r)
+		return
+	}
+	q := r.URL.Query()
+	dur, _ := strconv.ParseFloat(q.Get("duration"), 64)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	l, err := s.Lyrics(ctx, q.Get("track"), q.Get("artist"), q.Get("album"), dur)
+	if err != nil {
+		if s.Logf != nil {
+			s.Logf("lyrics: %q: %v", q.Get("track"), err)
+		}
+		http.Error(w, "no lyrics", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "max-age=3600")
+	json.NewEncoder(w).Encode(l)
 }
 
 // in is a message of a phone.
@@ -235,6 +264,8 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			s.Room.Scene(m.ID, done)
 		case "seek":
 			s.Room.Seek(m.Pos, done)
+		case "queue":
+			s.Room.PlayFrom(m.ID, done)
 		case "ctl":
 			s.Room.Control(m.ID, done)
 		case "app":

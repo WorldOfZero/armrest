@@ -57,6 +57,10 @@ type Volume struct {
 type NowPlaying struct {
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle,omitempty"`
+	// Artist and Album are of a track, when the device tells them apart,
+	// for the lyrics.
+	Artist string `json:"artist,omitempty"`
+	Album  string `json:"album,omitempty"`
 	// Art is a URL of the image, or empty.
 	Art string `json:"art,omitempty"`
 	// Playing is false when paused.
@@ -182,6 +186,24 @@ type Launcher interface {
 	// Launch opens target: an Android package name, such as
 	// com.google.android.youtube.tv, or a link, such as https://...
 	Launch(ctx context.Context, target string) error
+}
+
+// QueueItem is one track of the queue of a player.
+type QueueItem struct {
+	ID       string  `json:"id"`
+	Title    string  `json:"title"`
+	Subtitle string  `json:"subtitle,omitempty"`
+	Art      string  `json:"art,omitempty"`
+	Length   float64 `json:"length,omitempty"`
+}
+
+// Queuer is a player with a queue, such as a Roon zone. The first item is
+// the track that plays now.
+type Queuer interface {
+	// Queue is the queue that the device last reported. It never blocks.
+	Queue() []QueueItem
+	// PlayFrom plays the queue from the item with the id.
+	PlayFrom(ctx context.Context, id string) error
 }
 
 // Seeker moves the position of what plays now.

@@ -14,6 +14,7 @@ import (
 	"github.com/runewake2/armrest/internal/config"
 	"github.com/runewake2/armrest/internal/device"
 	"github.com/runewake2/armrest/internal/fake"
+	"github.com/runewake2/armrest/internal/lyrics"
 )
 
 //go:embed demo.yaml
@@ -46,11 +47,47 @@ func Room() (*config.Config, map[string]device.Device, map[string]*fake.Device) 
 		s.App = "home"
 		s.Now = nil
 	})
+	// A queue of made-up tracks; the first plays, paused.
+	fakes["music"].SetQueue([]device.QueueItem{
+		{ID: "1", Title: "Paper Lanterns", Subtitle: "Harbor Lights · Low Tide", Art: "/art/demo/paper-lanterns", Length: 241},
+		{ID: "2", Title: "Salt and Signal", Subtitle: "Harbor Lights · Low Tide", Art: "/art/demo/salt-and-signal", Length: 198},
+		{ID: "3", Title: "Northbound", Subtitle: "The Quiet Rooms · Field Notes", Art: "/art/demo/northbound", Length: 263},
+		{ID: "4", Title: "Glasshouse", Subtitle: "Mira Sol · Glasshouse", Art: "/art/demo/glasshouse", Length: 225},
+		{ID: "5", Title: "Small Hours", Subtitle: "Mira Sol · Glasshouse", Art: "/art/demo/small-hours", Length: 204},
+		{ID: "6", Title: "Ferris Light", Subtitle: "Coastline Club · Summer Static", Art: "/art/demo/ferris-light", Length: 187},
+		{ID: "7", Title: "Weathervane", Subtitle: "The Quiet Rooms · Field Notes", Art: "/art/demo/weathervane", Length: 251},
+	})
 	fakes["music"].Set(func(s *device.State) {
-		s.Now = &device.NowPlaying{Title: "Paper Lanterns", Subtitle: "Harbor Lights · Low Tide", Art: "/art/demo/paper-lanterns",
-			Playing: false, Position: 74, Duration: 241, Since: now}
+		if s.Now != nil {
+			s.Now.Playing, s.Now.Position, s.Now.Since = false, 74, now
+		}
 	})
 	return cfg, devs, fakes
+}
+
+// Lyrics are the lyrics of the demo: made-up synced lines for the first
+// track of the queue, none for the others.
+func Lyrics(track string) lyrics.Lyrics {
+	if track != "Paper Lanterns" {
+		return lyrics.Lyrics{}
+	}
+	return lyrics.Lyrics{Found: true, Synced: lyrics.ParseLRC(`[00:58.00] We hung the lanterns on the line
+[01:04.00] Paper moons above the tide
+[01:10.00] Every window full of light
+[01:16.00] And the harbor holding still tonight
+[01:23.00] Oh, the boats come in slow
+[01:29.00] Carry all we used to know
+[01:35.00] Paper lanterns, burning low
+[01:41.00] Light the way, and let it go
+[01:50.00]
+[02:02.00] Salt on the railing, rope in our hands
+[02:08.00] Counting the stars like grains of sand
+[02:14.00] You said the dark was only a door
+[02:20.00] We left it open, wanting more
+[02:27.00] Oh, the boats come in slow
+[02:33.00] Carry all we used to know
+[02:39.00] Paper lanterns, burning low
+[02:45.00] Light the way, and let it go`)}
 }
 
 // Scener turns on demo scenes, which do nothing, and works demo controls:

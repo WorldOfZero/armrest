@@ -120,6 +120,8 @@ type Zone struct {
 	// seekAt is the time of the last seek_position of each zone.
 	seekAt map[string]time.Time
 	state  device.State
+	// queue is the queue of the target zone (subscribe_queue).
+	queue []queueItem
 
 	// subKey is the last subscription_key, as the subkey counter of
 	// moo.js.
@@ -130,6 +132,7 @@ var (
 	_ device.Device  = (*Zone)(nil)
 	_ device.Mediaer = (*Zone)(nil)
 	_ device.Volumer = (*Zone)(nil)
+	_ device.Queuer  = (*Zone)(nil)
 )
 
 // New returns the Zone with the id of the setup file. coreAddr is the host
@@ -214,6 +217,7 @@ func (z *Zone) disconnected() {
 	z.zones = nil
 	z.seekAt = nil
 	z.state = device.State{}
+	z.queue = nil
 	z.mu.Unlock()
 	if old != (device.State{}) {
 		z.notify()
@@ -260,6 +264,16 @@ func (z *Zone) session(ctx context.Context) error {
 		return fmt.Errorf("subscribe_zones: %w", err)
 	}
 	defer m.forget(sid)
+	// The queue follows the target zone: a new zone_id (a group that
+	// changes) is a new subscription.
+	var qZone, qsid string
+	var qch <-chan *message
+	var qkey int64
+	defer func() {
+		if qsid != "" {
+			m.forget(qsid)
+		}
+	}()
 	for {
 		select {
 		case err := <-errc:
@@ -271,7 +285,57 @@ func (z *Zone) session(ctx context.Context) error {
 			if err := z.apply(ans); err != nil {
 				return fmt.Errorf("subscribe_zones: %w", err)
 			}
+			z.mu.Lock()
+			id := ""
+			if t := z.target(); t != nil {
+				id = t.ZoneID
+			}
+			z.mu.Unlock()
+			if id == qZone {
+				continue
+			}
+			if qsid != "" {
+				m.forget(qsid)
+				go m.send(ctx, svcTransport+"/unsubscribe_queue", map[string]any{"subscription_key": qkey})
+				qsid, qch = "", nil
+			}
+			z.setQueue(nil)
+			qZone = id
+			if id == "" {
+				continue
+			}
+			qkey = z.subKey.Add(1)
+			qsid, qch, err = m.subscribe(ctx, svcTransport+"/subscribe_queue", map[string]any{"zone_or_output_id": id, "max_item_count": maxQueue, "subscription_key": qkey})
+			if err != nil {
+				return fmt.Errorf("subscribe_queue: %w", err)
+			}
+		case ans, ok := <-qch:
+			if !ok {
+				qch = nil
+				continue
+			}
+			z.mu.Lock()
+			q, changed, err := applyQueue(z.queue, ans)
+			z.queue = q
+			z.mu.Unlock()
+			if err != nil {
+				z.logf("roon: queue: %v", err)
+			}
+			if changed {
+				z.notify()
+			}
 		}
+	}
+}
+
+// setQueue replaces the queue, and tells Run when it changed.
+func (z *Zone) setQueue(q []queueItem) {
+	z.mu.Lock()
+	was := len(z.queue)
+	z.queue = q
+	z.mu.Unlock()
+	if was > 0 || len(q) > 0 {
+		z.notify()
 	}
 }
 

@@ -526,6 +526,13 @@
       }
       else if (t === "ctl") { send({ t: "ctl", id }, el); guessCtl(id); }
       else if (t === "fix") send({ t: "fix" }, el);
+      else if (t === "mv") {
+        musView = id;
+        render();
+        if (id === "queue") { const c = $("#mv-queue .cur"); if (c) $("#mv-queue").scrollTop = c.offsetTop - 8; }
+        if (id === "lyrics") lyricsTick(true);
+      }
+      else if (t === "q") { send({ t: "queue", id }, el); musView = "playing"; render(); }
       else if (t === "go") go(id);
       else if (t === "app") {
         const [d, a] = id.split("/");
@@ -714,6 +721,8 @@
     // now. While a finger seeks on the bar, the page stays as it is.
     if (seekPos !== null) {
       // nothing
+    } else if (nw && nw.title && (s.kind === "listen" || (s.queue && s.queue.device === nw.device))) {
+      drawMusic(s, nw);
     } else if (nw && nw.title) {
       const tile = appTile(nw);
       const art = nw.art ? ` img" style="background-image:url('${esc(nw.art)}')` :
@@ -747,7 +756,7 @@
       go(PAGES.includes(page) ? page : "watch", true);
     }
     $("#p-apps").innerHTML = apps.length ? `<div class="tiles">${apps.map((a) =>
-      `<button class="tile app t" data-a="app:${esc(a.device)}/${esc(a.id)}"${a.color ? ` style="background:${esc(a.color)}"` : ""}>${glyph(a.icon) || `<span class="ic">${esc((a.label[0] || "").toLowerCase())}</span>`}${esc(a.label)}</button>`
+      `<button class="tile app t" data-a="app:${esc(a.device)}/${esc(a.id)}"${a.color ? ` style="--c:${esc(a.color)}"` : ""}>${glyph(a.icon) || `<span class="ic">${esc((a.label[0] || "").toLowerCase())}</span>`}${esc(a.label)}</button>`
     ).join("")}</div>` : "";
 
     // room
@@ -853,6 +862,139 @@
   }
 
   // The position moves forward on the phone; the server sends only changes.
+  // ---- Music on the now page: the covers of the track and of the next
+  // three, which move when the track changes; the queue; live lyrics. The
+  // elements stay in the page (a redraw would restart the motion and lose
+  // the scroll), and only their contents change. ----
+  let mus = null, musView = "playing", queueHTML = "";
+  const SLOTS = 4; // the cover that plays and the next three
+  function musicRoot() {
+    if (mus && mus.isConnected) return mus;
+    const page = $("#p-now");
+    page.innerHTML = "";
+    mus = document.createElement("div");
+    mus.id = "mus";
+    mus.innerHTML = '<div id="strip"></div><div id="mhead"></div><div id="mtabs"></div>' +
+      '<div id="mv-playing" class="mv"></div><div id="mv-queue" class="mv"></div><div id="mv-lyrics" class="mv"></div>';
+    page.append(mus);
+    queueHTML = ""; lyr.key = "";
+    return mus;
+  }
+  // nowIndex is the place in the queue of the track that plays.
+  function nowIndex(items, nw) { return Math.max(0, items.findIndex((it) => it.title === nw.title)); }
+  function drawMusic(s, nw) {
+    const root = musicRoot();
+    root.className = "v-" + musView;
+    const items = (s.queue && s.queue.items) || [];
+    drawCovers(nw, items);
+    $("#mhead").innerHTML = `<div id="ntitle">${esc(nw.title)}</div><div id="nsub">${esc(nw.subtitle || "")}</div>`;
+    $("#mtabs").innerHTML = ["playing", "queue", "lyrics"].map((v) =>
+      `<b data-a="mv:${v}"${v === musView ? ' class="on"' : ""}>${v}</b>`).join("");
+    $("#mv-playing").innerHTML =
+      `<div id="bar"><i></i></div><div id="times"><span id="tpos"></span><span>${fmt(nw.duration)}</span></div>` +
+      playRow(nw, "media:previous", ICON.prev, "media:next", ICON.next);
+    // The queue: who added a track is not in the Roon API, so a row has
+    // the track, the artist and the length. A tap plays from the row.
+    const at = nowIndex(items, nw);
+    const q = items.length ? items.map((it, i) =>
+      `<button class="qrow act${i === at ? " cur" : ""}${i < at ? " past" : ""}" data-a="q:${esc(it.id)}">` +
+      `<i${it.art ? ` style="background-image:url(&quot;${esc(it.art)}&quot;)"` : ""}></i>` +
+      `<span><b>${esc(it.title)}</b><small>${esc(it.subtitle || "")}</small></span><em>${fmt(it.length)}</em></button>`).join("") :
+      '<p class="empty">the queue is empty</p>';
+    if (q !== queueHTML) {
+      $("#mv-queue").innerHTML = q;
+      queueHTML = q;
+      const cur = $("#mv-queue .cur");
+      if (cur && musView === "queue") $("#mv-queue").scrollTop = cur.offsetTop - 8;
+    }
+    if (musView === "lyrics") loadLyrics(nw);
+    tick();
+  }
+  // drawCovers: the cover that plays in slot 0, the next three in slots
+  // 1 to 3 (smaller). A cover of a new track comes in from the right, and
+  // the cover of the track that ended goes out to the left.
+  function drawCovers(nw, items) {
+    const strip = $("#strip");
+    const at = items.findIndex((it) => it.title === nw.title);
+    // The queue and the track can change in two messages: when the track
+    // is not (yet, or no longer) in the queue, all the queue comes next.
+    const want = [{ art: nw.art, title: nw.title }].concat((at >= 0 ? items.slice(at + 1) : items).slice(0, SLOTS - 1));
+    const live = new Map([...strip.children].filter((el) => !el.classList.contains("gone")).map((el) => [el.dataset.k, el]));
+    const seen = {}, keep = new Set();
+    want.forEach((it, i) => {
+      // By the title, not the art: the cover of the track and of its queue
+      // item can have different keys, and the hint must be the element
+      // that comes forward.
+      let k = it.title;
+      seen[k] = (seen[k] || 0) + 1;
+      if (seen[k] > 1) k += "#" + seen[k];
+      let el = live.get(k);
+      if (!el) {
+        el = document.createElement("i");
+        el.className = "cov";
+        el.dataset.k = k;
+        el.dataset.slot = String(SLOTS);
+        strip.append(el);
+        el.getBoundingClientRect(); // start from slot 4, so it moves in
+      }
+      if (el.dataset.art !== (it.art || "")) {
+        el.dataset.art = it.art || "";
+        el.style.backgroundImage = it.art ? `url(${JSON.stringify(it.art)})` : "";
+        el.textContent = it.art ? "" : (it.title[0] || "").toLowerCase();
+      }
+      keep.add(k);
+      el.dataset.slot = String(i);
+    });
+    live.forEach((el, k) => {
+      if (keep.has(k)) return;
+      el.classList.add("gone");
+      el.dataset.slot = el.dataset.slot === "0" ? "-1" : String(SLOTS);
+      setTimeout(() => el.remove(), 600);
+    });
+  }
+  // Lyrics: from the server (LRCLIB), when the lyrics view opens or the
+  // track changes in it. The line that sings now is lit, and stays in view.
+  const lyr = { key: "", data: null, at: -1 };
+  function loadLyrics(nw) {
+    const k = nw.title + "\0" + (nw.artist || "") + "\0" + Math.round(nw.duration || 0);
+    if (lyr.key === k) return;
+    lyr.key = k; lyr.data = null; lyr.at = -1;
+    const q = new URLSearchParams({ track: nw.title, artist: nw.artist || (nw.subtitle || "").split(" · ")[0],
+      album: nw.album || "", duration: String(Math.round(nw.duration || 0)) });
+    fetch("/lyrics?" + q).then((r) => r.ok ? r.json() : { found: false, error: true }, () => ({ found: false, error: true }))
+      .then((d) => { if (lyr.key === k) { lyr.data = d; drawLyrics(); } });
+    drawLyrics();
+  }
+  function drawLyrics() {
+    const box = $("#mv-lyrics"), d = lyr.data;
+    if (!box) return;
+    let h;
+    if (!d) h = '<p class="empty">finding the lyrics</p>';
+    else if (d.instrumental) h = '<p class="empty">instrumental</p>';
+    else if (d.synced && d.synced.length) h = d.synced.map((l, i) => `<p data-i="${i}">${esc(l.text) || "&#9834;"}</p>`).join("");
+    else if (d.plain) h = `<div class="plain">${esc(d.plain).replace(/\n/g, "<br>")}</div>`;
+    else h = `<p class="empty">${d.error ? "the lyrics did not load" : "no lyrics for this song"}</p>`;
+    box.innerHTML = `<div class="ly">${h}</div><p class="credit">lyrics from lrclib.net</p>`;
+    lyr.at = -1;
+    lyricsTick(true);
+  }
+  function lyricsTick(jump) {
+    const d = lyr.data, nw = state && state.now, box = $("#mv-lyrics");
+    if (!d || !d.synced || !d.synced.length || !nw || !box || musView !== "lyrics") return;
+    const pos = nowPos(nw) + 0.25;
+    let i = -1;
+    while (i + 1 < d.synced.length && d.synced[i + 1].t <= pos) i++;
+    if (i === lyr.at) return;
+    lyr.at = i;
+    box.querySelectorAll("p.on").forEach((p) => p.classList.remove("on"));
+    const p = i >= 0 && box.querySelector(`p[data-i="${i}"]`);
+    if (p) {
+      p.classList.add("on");
+      box.scrollTo({ top: p.offsetTop - box.clientHeight * 0.35, behavior: jump ? "auto" : "smooth" });
+    } else if (jump) box.scrollTop = 0;
+  }
+  setInterval(() => { if (page === "now" && !document.hidden) lyricsTick(false); }, 250);
+
   function playRow(nw, a1, i1, a2, i2) {
     return `<div class="row"><button class="ib t" data-a="${a1}"><i>${i1}</i></button>` +
       `<button class="ib big t${nw.assumed ? " as" : ""}" data-a="media:play-pause"><i>${nw.playing ? ICON.pause : ICON.play}</i></button>` +

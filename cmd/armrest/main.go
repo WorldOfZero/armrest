@@ -34,6 +34,7 @@ import (
 	"github.com/runewake2/armrest/internal/fake"
 	"github.com/runewake2/armrest/internal/hass"
 	"github.com/runewake2/armrest/internal/jellyfin"
+	"github.com/runewake2/armrest/internal/lyrics"
 	"github.com/runewake2/armrest/internal/room"
 	"github.com/runewake2/armrest/internal/roon"
 	"github.com/runewake2/armrest/internal/server"
@@ -157,6 +158,17 @@ func main() {
 
 	app := web.Build()
 	s := &server.Server{Room: r, App: app, Version: version, Art: art, Logf: log.Printf}
+	// Lyrics come from LRCLIB; the demo has its own, offline.
+	if *demoMode {
+		s.Lyrics = func(ctx context.Context, track, artist, album string, duration float64) (any, error) {
+			return demo.Lyrics(track), nil
+		}
+	} else {
+		lf := lyrics.New()
+		s.Lyrics = func(ctx context.Context, track, artist, album string, duration float64) (any, error) {
+			return lf.Get(ctx, track, artist, album, duration)
+		}
+	}
 	handler := s.Handler()
 	var servers []*http.Server
 	plain := handler

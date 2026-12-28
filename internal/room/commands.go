@@ -320,6 +320,22 @@ func (r *Room) Seek(seconds float64, done func(error)) {
 	}, done)
 }
 
+// PlayFrom plays the queue of the now-playing device from the item.
+func (r *Room) PlayFrom(item string, done func(error)) {
+	q := r.State().Queue
+	if q == nil {
+		done(fmt.Errorf("no queue"))
+		return
+	}
+	id := q.Device
+	r.do(id, func(ctx context.Context, d device.Device) error {
+		if p, ok := d.(device.Queuer); ok {
+			return p.PlayFrom(ctx, item)
+		}
+		return fmt.Errorf("%s has no queue", r.label(id))
+	}, done)
+}
+
 // Control works a control by its observed state: it turns a light or a
 // switch off when it is on, and on when it is not; it closes a cover that
 // is open or opening, and opens it when it is not. A control is outside

@@ -228,9 +228,12 @@ func (z *Zone) compute() device.State {
 	// A Roon zone has no power. It is on when it exists.
 	s.Observed, s.Power = true, device.PowerOn
 	if np := t.NowPlaying; np != nil {
+		artist, _, _ := strings.Cut(np.ThreeLine.Line2, " / ")
 		n := &device.NowPlaying{
 			Title:    np.ThreeLine.Line1,
 			Subtitle: np.ThreeLine.Line2,
+			Artist:   strings.TrimSpace(artist),
+			Album:    np.ThreeLine.Line3,
 			Playing:  t.State == "playing",
 			Position: np.SeekPosition,
 			Duration: np.Length,

@@ -6,6 +6,7 @@ package fake
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +30,9 @@ type Device struct {
 	sets    int // SetVolume calls
 	keys    []string
 	clock   func() time.Time
+	// queue is the queue of a fake music player; the first item plays.
+	queue []device.QueueItem
+	past  []device.QueueItem // played items, for previous
 }
 
 // New returns a fake device. The state starts off and online.
@@ -299,8 +303,73 @@ func (d *Device) Media(ctx context.Context, a device.Media) error {
 			s.Now.Playing = !s.Now.Playing
 		case device.MediaNext, device.MediaPrevious:
 			pos = 0
+			d.step(s, a == device.MediaNext)
 		}
 		s.Now.Position, s.Now.Since = pos, now
 	})
 	return nil
+}
+
+// SetQueue sets the queue of a fake music player, and plays its first
+// item.
+func (d *Device) SetQueue(items []device.QueueItem) {
+	d.Set(func(s *device.State) {
+		d.queue, d.past = append([]device.QueueItem(nil), items...), nil
+		d.playFirst(s)
+	})
+}
+
+// Queue returns the queue.
+func (d *Device) Queue() []device.QueueItem {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]device.QueueItem(nil), d.queue...)
+}
+
+// PlayFrom plays the queue from the item.
+func (d *Device) PlayFrom(ctx context.Context, id string) error {
+	if err := d.online(); err != nil {
+		return err
+	}
+	d.later(d.Delay/2, func(s *device.State) {
+		for i, it := range d.queue {
+			if it.ID == id {
+				d.past = append(d.past, d.queue[:i]...)
+				d.queue = d.queue[i:]
+				d.playFirst(s)
+				if s.Now != nil {
+					s.Now.Playing = true
+				}
+				return
+			}
+		}
+	})
+	return nil
+}
+
+// step moves the queue one item, with the lock held (in Set).
+func (d *Device) step(s *device.State, next bool) {
+	switch {
+	case next && len(d.queue) > 1:
+		d.past = append(d.past, d.queue[0])
+		d.queue = d.queue[1:]
+	case !next && len(d.past) > 0:
+		d.queue = append([]device.QueueItem{d.past[len(d.past)-1]}, d.queue...)
+		d.past = d.past[:len(d.past)-1]
+	default:
+		return
+	}
+	d.playFirst(s)
+}
+
+// playFirst shows the first item of the queue as what plays now.
+func (d *Device) playFirst(s *device.State) {
+	if len(d.queue) == 0 {
+		return
+	}
+	it := d.queue[0]
+	playing := s.Now != nil && s.Now.Playing
+	artist, album, _ := strings.Cut(it.Subtitle, " · ")
+	s.Now = &device.NowPlaying{Title: it.Title, Subtitle: it.Subtitle, Artist: artist, Album: album, Art: it.Art,
+		Playing: playing, Duration: it.Length, Since: d.clock()}
 }

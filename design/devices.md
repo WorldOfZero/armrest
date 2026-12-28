@@ -96,6 +96,12 @@ Epson EH-QS100B, a 4K laser projector. [User's guide](https://download3.ebz.epso
 - The extension must be approved once in Roon, Settings, Extensions.
 - The Roon Core is on a macvlan address. A container on the normal Docker networks of the same host cannot reach a macvlan address, so the Armrest server must also be on the macvlan network, as the Taildash Roon provider is.
 
+
+### Queue and lyrics
+
+- The queue comes from `com.roonlabs.transport:2/subscribe_queue` for the target zone (50 items), and a tap calls `play_from_here`. A queue item has the track, the artist, the cover and the length; it does not tell who added it.
+- Roon shows lyrics in its own apps, but the extension API does not give them. Armrest gets lyrics from LRCLIB (lrclib.net): an open database with the time of each line, and no key. The server asks for the track, the first artist, the album and the duration, and keeps the answer. The phone asks only when the lyrics view is open, so only those tracks go to LRCLIB.
+
 ## Jellyfin
 
 - Direct: the Jellyfin REST API and its WebSocket. `/Sessions` lists the clients that play, with what plays now. The remote control commands of a session (play, pause, seek, stop, next) control the Jellyfin app on the Shield.

@@ -23,6 +23,7 @@ type State struct {
 	Pad      *PadInfo    `json:"pad,omitempty"`
 	Volume   *VolumeInfo `json:"volume,omitempty"`
 	Now      *NowInfo    `json:"now,omitempty"`
+	Queue    *QueueInfo  `json:"queue,omitempty"`
 	Scenes   []Scene     `json:"scenes,omitempty"`
 	Apps     []App       `json:"apps,omitempty"`
 	Controls []Control   `json:"controls,omitempty"`
@@ -92,6 +93,13 @@ type NowInfo struct {
 	Label  string `json:"label"`
 	App    string `json:"app,omitempty"`
 	device.NowPlaying
+}
+
+// QueueInfo is the queue of the now-playing device, such as a Roon zone.
+// The first item plays now.
+type QueueInfo struct {
+	Device string             `json:"device"`
+	Items  []device.QueueItem `json:"items"`
 }
 
 // Scene is one tile of the room page.

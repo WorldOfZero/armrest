@@ -279,6 +279,11 @@ func (r *Room) State() State {
 			n.NowPlaying = *s.Now
 		}
 		st.Now = n
+		if q, ok := r.devs[id].(device.Queuer); ok {
+			if items := q.Queue(); len(items) > 0 {
+				st.Queue = &QueueInfo{Device: id, Items: items}
+			}
+		}
 	}
 	return st
 }
