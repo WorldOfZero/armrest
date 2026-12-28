@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lockdown for an old Windows 10 Mobile phone (such as a Lumia 930) that
+  is the couch remote: Start shows only Edge, which opens the lite page
+  of Armrest (design/clients.md, "Old browsers: the lite page").
+
+  Install it:
+  1. On a Windows PC, install Windows Configuration Designer (Microsoft
+     Store) and make a new provisioning package for Windows 10 Mobile.
+  2. In Runtime settings > EmbeddedLockdownProfiles > AssignedAccessXml,
+     select this file. Export the package (.ppkg).
+  3. Copy the .ppkg to the phone, open it in File Explorer, and accept.
+  4. Remove it: Settings > Accounts > Access work or school > Add or
+     remove a provisioning package.
+
+  Before you install it, on the phone:
+  - Open the Armrest address in Edge (http://<sidecar address>:8080/), and
+    in Edge settings set "Open Microsoft Edge with" to the previous pages,
+    or to that page. The lockdown cannot set the page.
+  - Set the screen timeout, and turn off the lock screen PIN.
+
+  Back stays on: the lite page sends it to the device. Search and the
+  camera button do nothing. Settings stays on Start, as the small tile
+  in the corner, so the lockdown can be removed without a reset: take the
+  Settings application out for a tighter lock, and a hard reset is then
+  the only way out.
+
+  Not tested on a phone: check each part after you install it.
+-->
+<HandheldLockdown version="1.0">
+  <Default>
+    <!-- No Action Center: guests cannot reach the quick settings. -->
+    <ActionCenter Enabled="false" />
+    <Apps>
+      <!-- Edge: large, at the top left, and started when the phone starts. -->
+      <Application AppUserModelId="Microsoft.MicrosoftEdge_8wekyb3d8bbwe!MicrosoftEdge" AutoRun="true">
+        <PinToStart>
+          <Size>Large</Size>
+          <Location>
+            <LocationX>0</LocationX>
+            <LocationY>0</LocationY>
+          </Location>
+        </PinToStart>
+      </Application>
+      <!-- Settings: a small tile below Edge, the way out of the lockdown. -->
+      <Application AppUserModelId="windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel">
+        <PinToStart>
+          <Size>Small</Size>
+          <Location>
+            <LocationX>3</LocationX>
+            <LocationY>6</LocationY>
+          </Location>
+        </PinToStart>
+      </Application>
+    </Apps>
+    <Buttons>
+      <ButtonLockdownList>
+        <Button name="Search" />
+        <Button name="Camera" />
+      </ButtonLockdownList>
+    </Buttons>
+    <!-- No context menus: tiles cannot be unpinned, moved or resized. -->
+    <MenuItems>
+      <DisableMenuItems />
+    </MenuItems>
+    <Tiles>
+      <!-- EnableTileManipulation is left out: Start stays as it is. -->
+    </Tiles>
+    <StartScreenSize>Small</StartScreenSize>
+  </Default>
+</HandheldLockdown>
