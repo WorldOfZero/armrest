@@ -266,7 +266,11 @@ func (r *Room) State() State {
 	if id := r.volumeDevice(act, states); id != "" {
 		s := states[id]
 		_, settable := r.devs[id].(device.VolumeSetter)
-		st.Volume = &VolumeInfo{Device: id, Label: r.label(id), Level: s.Volume.Level, Muted: s.Volume.Muted, Observed: s.Observed, Settable: settable}
+		vmax := s.Volume.Max
+		if vmax <= 0 {
+			vmax = 100
+		}
+		st.Volume = &VolumeInfo{Device: id, Label: r.label(id), Level: s.Volume.Level, Muted: s.Volume.Muted, Observed: s.Observed, Settable: settable, Max: vmax}
 	}
 	if id := r.nowDevice(act, states); id != "" {
 		s := states[id]

@@ -26,7 +26,7 @@ Add an adapter that controls the soundbar over its local HTTP API: power, input,
 
 ## Context
 
-Home Assistant has only the Cast entity of the soundbar (`media_player.apollo_ambeo`). On 2026-12-27 it showed `off` with no volume while the Shield played through the soundbar: the Cast state is the state of a Cast session, not of the soundbar. So the remote shows a soundbar that is off, and the volume has no level. The community integration ha-ambeo_soundbar is not installed. The soundbar is at 192.168.1.130 (UniFi). See [[devices#Sennheiser AMBEO Soundbar Max]] and [[spike-ha-latency]].
+Home Assistant has only the Cast entity of the soundbar (`media_player.<soundbar>`). On 2026-12-27 it showed `off` with no volume while the Shield played through the soundbar: the Cast state is the state of a Cast session, not of the soundbar. So the remote shows a soundbar that is off, and the volume has no level. The community integration ha-ambeo_soundbar is not installed. The soundbar is at <soundbar address> (UniFi). See [[devices#Sennheiser AMBEO Soundbar Max]] and [[spike-ha-latency]].
 
 A direct adapter is faster than the integration ([[0001-hybrid-server]]) and needs no change in Home Assistant. pyambeo and ha-ambeo_soundbar show the API.
 

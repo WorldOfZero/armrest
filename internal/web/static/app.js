@@ -198,6 +198,7 @@
     }
     // The current header first, then the next ones: the last shows cut off.
     nav.innerHTML = PAGES.slice(i).concat(PAGES.slice(0, i)).map((q) => `<b data-p="${q}" class="${q === p ? "on" : ""}">${q}</b>`).join("");
+    panoAt(0);
     try { localStorage.setItem("ar.page", JSON.stringify({ p, t: Date.now() })); } catch (e) {}
     if (p !== "pad") hideText();
   }
@@ -232,8 +233,13 @@
       dragEls().forEach((el) => { el.classList.remove("fwd", "back"); el.style.transition = "none"; });
     }
     drag.dx = dx;
-    const w = app.clientWidth;
-    dragEls().forEach((el) => { el.style.transform = `translateX(${dx}px)`; el.style.opacity = 1 - Math.min(.6, Math.abs(dx) / w); });
+    const w = app.clientWidth, fade = 1 - Math.min(.6, Math.abs(dx) / w);
+    // Panorama: the headers move at half the speed of the page, and the
+    // background less.
+    const [cur, hdr] = dragEls();
+    cur.style.transform = `translateX(${dx}px)`; cur.style.opacity = fade;
+    hdr.style.transform = `translateX(${dx * .5}px)`; hdr.style.opacity = fade;
+    panoAt(dx * .12, true);
   });
   function endDrag(commit) {
     const d = drag; drag = null;
@@ -242,6 +248,7 @@
     const w = app.clientWidth, v = Math.abs(d.dx) / Math.max(1, Date.now() - d.t);
     const next = commit && (Math.abs(d.dx) > w / 4 || (v > .5 && Math.abs(d.dx) > 40));
     dragEls().forEach((el) => { el.style.transition = next ? "none" : "transform .15s, opacity .15s"; el.style.transform = ""; el.style.opacity = ""; });
+    if (!next) panoAt(0);
     setTimeout(() => dragEls().forEach((el) => { el.style.transition = ""; }), 160);
     if (next) {
       const i = PAGES.indexOf(page);
@@ -273,16 +280,34 @@
   const surface = $("#surface"), dot = $("#dot");
   let g = null; // the gesture
   const STEP = 18;
+  // Gestures: a double tap is play-pause, and a tap of two fingers is back.
+  // A double tap needs the select of the first tap to wait for a second
+  // one, so it works only while something is loaded on the pad device (in
+  // playback); in menus a tap selects at once.
+  const DOUBLE = 250;
+  let selWait = null, tapAt = 0;
+  const loaded = () => !!(state && state.pad && state.now && state.now.title && state.now.device === state.pad.device);
   surface.addEventListener("pointerdown", (e) => {
     touched = true;
+    if (g && e.pointerId !== g.id) {
+      // A second finger: a tap of two fingers, unless a swipe moves.
+      if (!g.key) g.two = true;
+      return;
+    }
     surface.setPointerCapture(e.pointerId);
     const r = surface.getBoundingClientRect();
-    g = { x: e.clientX, y: e.clientY, r, key: null, hb: null, t: Date.now() };
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, r, key: null, hb: null, t: Date.now() };
     dot.style.left = e.clientX - r.left + "px"; dot.style.top = e.clientY - r.top + "px";
     dot.classList.add("on");
+    if (selWait && Date.now() - tapAt < DOUBLE) {
+      clearTimeout(selWait); selWait = null;
+      g.dbl = true;
+      send({ t: "k", k: "play-pause", p: "tap" }); guessPlay();
+      flash(); vibrate([8, 40, 8]);
+    }
   });
   surface.addEventListener("pointermove", (e) => {
-    if (!g) return;
+    if (!g || e.pointerId !== g.id || g.two || g.dbl) return;
     dot.style.left = e.clientX - g.r.left + "px"; dot.style.top = e.clientY - g.r.top + "px";
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < STEP) return;
@@ -298,10 +323,19 @@
     flash(); vibrate(8);
   });
   const endGesture = (e) => {
-    if (!g) return;
+    if (!g || e.pointerId !== g.id) return;
     clearInterval(g.hb);
+    const still = Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < STEP;
     if (g.key) send({ t: "k", k: g.key, p: "up" });
-    else if (e.type === "pointerup") { send({ t: "k", k: "select", p: "tap" }); flash(); vibrate(8); }
+    else if (g.dbl) { /* sent at the second finger down */ }
+    else if (g.two) { if (e.type === "pointerup" && still) { send({ t: "k", k: "back", p: "tap" }); flash(); vibrate(8); } }
+    else if (e.type === "pointerup") {
+      if (loaded()) {
+        tapAt = Date.now();
+        selWait = setTimeout(() => { selWait = null; send({ t: "k", k: "select", p: "tap" }); }, DOUBLE);
+      } else send({ t: "k", k: "select", p: "tap" });
+      flash(); vibrate(8);
+    }
     g = null;
     dot.classList.remove("on");
   };
@@ -399,7 +433,7 @@
     const now = Date.now();
     volHeld = now - volAt < 300 ? volHeld + 1 : 0;
     const step = volHeld > 6 ? 2 : 1;
-    volGuess = Math.max(0, Math.min(100, (volGuess ?? v.level) + (a === "up" ? step : -step)));
+    volGuess = Math.max(0, Math.min(v.max || 100, (volGuess ?? v.level) + (a === "up" ? step : -step)));
     volAt = now;
     drawVolume();
     if (v.settable) send({ t: "vol", a: "set", pos: volGuess }, b);
@@ -425,7 +459,7 @@
       vd.on = true; vd.from = volGuess ?? v.level; vd.x = e.clientX;
       return;
     }
-    const want = Math.max(0, Math.min(100, vd.from + Math.round(dx / 6)));
+    const want = Math.max(0, Math.min(v.max || 100, vd.from + Math.round(dx / 6)));
     const was = volGuess ?? v.level;
     if (want === was) return;
     volGuess = want; volAt = Date.now();
@@ -449,6 +483,15 @@
   }
 
   // ---- Delegated presses of the drawn pages. ----
+  // pressedA is the data-a of the button under the finger; keepPressed puts
+  // the pressed look on it after each drawing, until the finger lifts.
+  let pressedA = null;
+  function keepPressed() {
+    document.querySelectorAll("[data-a].down").forEach((e) => { if (e.dataset.a !== pressedA) e.classList.remove("down"); });
+    if (pressedA) document.querySelectorAll(`[data-a="${CSS.escape(pressedA)}"]`).forEach((e) => { if (!e.matches(".tile, .act")) e.classList.add("down"); });
+  }
+  for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, () => { if (pressedA) { pressedA = null; keepPressed(); } }, true);
+  setInterval(() => { if (pressedA && Date.now() - lastTouch > 3000) { pressedA = null; keepPressed(); } }, 1000);
   function delegate(root) {
     // A round button acts on finger down, and inverts. A tile or a row of
     // watch tilts, and acts on the tap: when the finger lifts on it with
@@ -459,11 +502,12 @@
       if (!el) return;
       touched = true;
       if (el.matches(".tile, .act")) { tilt(el, e); tap = { el, x: e.clientX, y: e.clientY }; return; }
+      // The page can draw again at once (play-pause changes the state), so
+      // the pressed look follows the data-a of the button, not the element.
+      pressedA = el.dataset.a;
       el.classList.add("down");
-      const up = () => { el.classList.remove("down"); for (const ev of ["pointerup", "pointercancel", "pointerleave"]) el.removeEventListener(ev, up); };
-      for (const ev of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(ev, up);
-      setTimeout(up, 1500);
       act(el);
+      keepPressed();
     });
     root.addEventListener("pointerup", (e) => {
       const tp = tap; tap = null;
@@ -559,6 +603,64 @@
   }
   setInterval(() => { if (guess.play || Object.keys(guess.ctl).length) render(); }, 500);
 
+  // ---- Panorama: the art of what plays behind the pages. ----
+  const pano = $("#pano");
+  let panoArt = "";
+  function panoAt(px, live) {
+    const i = Math.max(0, PAGES.indexOf(page)), w = app.clientWidth || 390;
+    pano.style.transition = live ? "opacity .6s" : "";
+    pano.style.transform = `translateX(${-i * w * .08 + (px || 0)}px)`;
+  }
+  function drawPano(nw) {
+    const art = nw && nw.art || "";
+    if (art === panoArt) return;
+    panoArt = art;
+    if (art) pano.style.backgroundImage = `url('${art.replace(/'/g, "%27")}')`;
+    pano.classList.toggle("on", !!art);
+  }
+
+  // ---- Ambient now playing: after AMB_IDLE with no touch on now, the art,
+  // the title drifting in large thin type, and the position. A tap wakes
+  // the page and does nothing else. ?ambient=<seconds> changes the wait.
+  const amb = $("#amb");
+  const AMB_IDLE = (Number(new URLSearchParams(location.search).get("ambient")) || 30) * 1000;
+  let lastTouch = Date.now();
+  for (const ev of ["pointerdown", "keydown"]) document.addEventListener(ev, () => { lastTouch = Date.now(); }, true);
+  amb.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
+  amb.addEventListener("pointerup", (e) => { e.stopPropagation(); amb.classList.remove("on"); lastTouch = Date.now(); });
+  function drawAmb() {
+    const nw = state && state.now;
+    if (!nw || !nw.title) { amb.classList.remove("on"); return; }
+    const k = nw.title + "|" + (nw.art || "");
+    if (amb.dataset.k !== k) {
+      amb.dataset.k = k;
+      const url = nw.art ? `url('${nw.art.replace(/'/g, "%27")}')` : "";
+      amb.querySelector(".bg").style.backgroundImage = url;
+      const a = amb.querySelector(".art");
+      a.style.backgroundImage = url; a.style.display = nw.art ? "" : "none";
+      a.classList.toggle("wide", state.kind === "watch");
+      amb.querySelector(".hd").textContent = "now playing · " + (nw.app || nw.label || "").toLowerCase();
+      const tt = amb.querySelector(".tt");
+      tt.textContent = nw.title.toLowerCase();
+      amb.querySelector(".sub").textContent = nw.subtitle || "";
+      requestAnimationFrame(() => {
+        const over = tt.scrollWidth - innerWidth + 24;
+        tt.style.setProperty("--d", (over > 0 ? -over : -40) + "px");
+      });
+    }
+    let pos = nw.position;
+    if (nw.playing && nw.since) pos += (Date.now() - Date.parse(nw.since)) / 1000;
+    amb.querySelector(".bar").style.display = nw.duration ? "" : "none";
+    if (nw.duration) amb.querySelector(".bar i").style.width = Math.min(100, 100 * pos / nw.duration) + "%";
+  }
+  setInterval(() => {
+    if (document.hidden) return;
+    const on = amb.classList.contains("on");
+    if (!on && page === "now" && state && state.now && state.now.title && Date.now() - lastTouch > AMB_IDLE) {
+      amb.dataset.k = ""; drawAmb(); if (state.now) amb.classList.add("on");
+    } else if (on) drawAmb();
+  }, 1000);
+
   function render() {
     const s = state;
     if (!s) { $("#p-watch").innerHTML = '<p class="empty">connecting to the room</p>'; return; }
@@ -587,6 +689,8 @@
     // watch
     // The active activity shows what plays now in place of its hint.
     const nw = s.now, live = nw && (nw.title || nw.app);
+    drawPano(nw);
+    if (amb.classList.contains("on")) drawAmb();
     $("#p-watch").innerHTML = s.activities.map((a) => {
       const on = a.id === s.activity, l = on && live;
       const hint = l ? [nw.app, nw.title].filter(Boolean).join(" · ").toLowerCase() : a.hint || "";
@@ -660,6 +764,7 @@
 
     if (!keepGuess(s.volume)) volGuess = null;
     drawVolume();
+    keepPressed();
   }
 
   // glyph is the white icon of an app tile: a trace of the real icon, or a

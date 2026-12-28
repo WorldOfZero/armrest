@@ -189,7 +189,7 @@ func (r *Room) SetVolume(level int, done func(error)) {
 		done(fmt.Errorf("%s does not set a level", id))
 		return
 	}
-	level = max(0, min(100, level))
+	level = max(0, min(st.Volume.Max, level))
 	r.mu.Lock()
 	r.vol[id] = level
 	if r.volBusy[id] {

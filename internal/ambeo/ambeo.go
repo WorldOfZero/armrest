@@ -119,7 +119,7 @@ func (d *Device) State() device.State {
 			}
 		}
 	}
-	s.Volume = &device.Volume{Level: d.volume / volumeStep, Muted: d.muted}
+	s.Volume = &device.Volume{Level: d.volume / volumeStep, Muted: d.muted, Max: 100 / volumeStep}
 	return s
 }
 
@@ -347,13 +347,14 @@ func (d *Device) VolumeStep(ctx context.Context, up bool) error {
 	return d.set(ctx, pathVolume, "i32_", v)
 }
 
-// SetVolume sets the level. It shows at once; the event of the soundbar
-// then confirms it.
+// SetVolume sets the level, as the display shows it (0 to 50; player:volume
+// is twice that). It shows at once; the event of the soundbar then
+// confirms it.
 func (d *Device) SetVolume(ctx context.Context, level int) error {
 	if err := d.ready(); err != nil {
 		return err
 	}
-	v := max(0, min(100, level))
+	v := max(0, min(100, level*volumeStep))
 	d.mu.Lock()
 	d.volume = v
 	d.mu.Unlock()

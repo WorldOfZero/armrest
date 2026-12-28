@@ -48,6 +48,9 @@ type State struct {
 type Volume struct {
 	Level int  `json:"level"`
 	Muted bool `json:"muted"`
+	// Max is the highest level, such as 50 on a display that shows half;
+	// zero is 100.
+	Max int `json:"max,omitempty"`
 }
 
 // NowPlaying is what a device plays.

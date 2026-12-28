@@ -15,6 +15,10 @@ The first slice is built ([[0002-build-the-first-slice]]): the server, the web a
 
 **Speed and honesty come first.** A press must act in less than 100 ms on the home network ([[vision#Latency budget]]). The remote must never show a state that it did not observe: a state that Armrest only assumes looks different from an observed state.
 
+## The repo is public
+
+The repo is public on GitHub. Keep the details of a home out of it: tailnet names, host names of the home, LAN addresses, MAC addresses, Home Assistant entity IDs, tokens and keys. They go in the deployment (the homelab repo). In the code, the examples, the docs and the issues, use placeholders such as `armrest.<tailnet>.ts.net` or `<soundbar address>`.
+
 ## Code host and main
 
 - Do not push, and do not open pull requests, unless a human asks you to.

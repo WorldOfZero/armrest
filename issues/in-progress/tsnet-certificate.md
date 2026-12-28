@@ -42,7 +42,7 @@ See [[clients#Network and access]] and [[design-questions#Q11]]. Without HTTPS, 
 
 - 2026-12-27: Changed from tsnet to the LocalAPI socket of the sidecar, because every stack on minerva has a sidecar ([[0001-certificate-from-the-sidecar]]). Built `internal/tlscert`, tested against a fake tailscaled. Not tested against a real tailscaled: the permission of TS_PERMIT_CERT_UID is to verify at the first deploy.
 
-2026-12-27: Verified on minerva: the server got the certificate of armrest.comet-stork.ts.net from the real tailscaled as user 65532 (TS_PERMIT_CERT_UID), and serves HTTPS on 443.
+2026-12-27: Verified on minerva: the server got the certificate of armrest.<tailnet>.ts.net from the real tailscaled as user 65532 (TS_PERMIT_CERT_UID), and serves HTTPS on 443.
 
 ## Resolution
 

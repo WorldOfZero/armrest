@@ -162,6 +162,25 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+// TestSetVolume: a level is the level of the display, half of
+// player:volume. The bar is at 20; a set to 21 is player:volume 42, not
+// 21 (which the display shows as 10).
+func TestSetVolume(t *testing.T) {
+	f := newFakeBar()
+	d := run(t, f)
+	if err := d.SetVolume(context.Background(), 21); err != nil {
+		t.Fatal(err)
+	}
+	if lvl := d.State().Volume.Level; lvl != 21 {
+		t.Errorf("level = %d, want 21", lvl)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if got := strings.Join(f.sets, "\n"); got != `player:volume={"i32_":42,"type":"i32_"}` {
+		t.Errorf("sets = %s", got)
+	}
+}
+
 // TestSlowPollStaysOnline: a poll that ends with a client timeout is no
 // change, not an error, so the soundbar stays online.
 func TestSlowPollStaysOnline(t *testing.T) {

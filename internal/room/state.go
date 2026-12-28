@@ -82,6 +82,8 @@ type VolumeInfo struct {
 	// Settable tells that the device sets a level (vol "set"), not only
 	// steps.
 	Settable bool `json:"settable,omitempty"`
+	// Max is the highest level: 100, or less (the AMBEO shows 0 to 50).
+	Max int `json:"max"`
 }
 
 // NowInfo is what plays now on the now-playing device.

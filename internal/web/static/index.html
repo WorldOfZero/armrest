@@ -19,6 +19,7 @@ window.AR_WS = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://
 <style>{{CSS}}</style>
 </head>
 <body>
+<div id="pano"></div>
 <div id="app" class="stale">
   <header><span id="title">armrest</span><span id="conn">connecting</span></header>
   <nav id="pivots"></nav>
@@ -50,6 +51,7 @@ window.AR_WS = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://
   </footer>
 </div>
 <div id="toast"></div>
+<div id="amb"><div class="bg"></div><div class="hd"></div><div class="art"></div><div class="tt"></div><div class="sub"></div><div class="bar"><i></i></div></div>
 <script>{{JS}}</script>
 </body>
 </html>
