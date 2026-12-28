@@ -62,6 +62,6 @@ sisyphus close <name> -m "<what was done>"
 - [ ] Working inside your own workspace
 - [ ] Every device path has a measured latency, or an issue to measure it
 - [ ] Assumed states look different from observed states
-- [ ] A press acts on finger down, and each common action keeps its number of taps ([[ui#Taps for each action]])
+- [ ] A press shows on finger down (a round button acts when the finger lifts without a pull), and each common action keeps its number of taps ([[ui#Taps for each action]])
 - [ ] `sh scripts/check.sh` passes
 - [ ] No push and no change on the code host, unless a human asked

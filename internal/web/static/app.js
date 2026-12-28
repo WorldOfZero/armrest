@@ -142,20 +142,28 @@
   window.addEventListener("pageshow", wake);
   window.addEventListener("online", wake);
 
-  // ---- Press: act on pointerdown, tilt in the same frame. ----
+  // ---- Press: a round button inverts in the same frame as the finger,
+  // and acts when the finger lifts on it without a pull, so a swipe across
+  // the buttons moves the page and presses nothing. A button that repeats
+  // while held (volume) acts on finger down. ----
   function press(el, fn, opts = {}) {
-    let timer = null, iv = null;
+    let timer = null, iv = null, at = null;
     el.addEventListener("pointerdown", (e) => {
       touched = true;
       el.classList.add("down");
+      if (!opts.repeat) { at = { x: e.clientX, y: e.clientY }; return; }
       vibrate(8);
       fn(e);
-      if (opts.repeat) timer = setTimeout(() => { iv = setInterval(() => fn(e), opts.repeat); }, 400);
+      timer = setTimeout(() => { iv = setInterval(() => fn(e), opts.repeat); }, 400);
     });
-    const end = () => { el.classList.remove("down"); clearTimeout(timer); clearInterval(iv); timer = iv = null; };
+    const end = (e) => {
+      el.classList.remove("down"); clearTimeout(timer); clearInterval(iv); timer = iv = null;
+      const a = at; at = null;
+      if (a && e.type === "pointerup" && !dragging() && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 14) { vibrate(8); fn(e); }
+    };
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
-    el.addEventListener("pointerleave", end);
+    el.addEventListener("pointerleave", (e) => { if (!at) end(e); });
   }
 
   // ---- Pages: apps only when a device has apps; pad only when the
@@ -215,7 +223,7 @@
   // the seek bar, and the round buttons, which act on finger down; on the
   // pad page that leaves the headers and the line of what plays.
   let drag = null, dragEnd = 0;
-  const NOSTART = "#surface, #textrow, #vol, #bar, .ib";
+  const NOSTART = "#surface, #textrow, #vol, #bar";
   function dragEls() { return [$("#p-" + page), nav]; }
   app.addEventListener("pointerdown", (e) => {
     drag = e.target.closest(NOSTART) ? null : { x: e.clientX, y: e.clientY, t: Date.now(), on: false, dx: 0 };
@@ -228,6 +236,8 @@
       if (Math.abs(dx) < 12 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
       drag.on = true;
       untilt();
+      document.querySelectorAll(".down").forEach((el) => el.classList.remove("down"));
+      pressedA = null;
       dragEls().forEach((el) => { el.classList.remove("fwd", "back"); el.style.transition = "none"; });
     }
     drag.dx = dx;
@@ -301,6 +311,9 @@
     if (g && e.pointerId !== g.id) {
       // A second finger: a tap of two fingers, or a swipe of two fingers
       // that changes the page.
+      // The second finger often lands a little after the first has
+      // moved: within 250 ms the key that the first finger began is let go.
+      if (!g.p2 && g.key && Date.now() - g.t < 250) { send({ t: "k", k: g.key, p: "up" }); clearInterval(g.hb); g.key = null; }
       if (!g.key && !g.p2) { g.two = true; g.p2 = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; surface.setPointerCapture(e.pointerId); }
       return;
     }
@@ -536,9 +549,9 @@
   for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, () => { if (pressedA) { pressedA = null; keepPressed(); } }, true);
   setInterval(() => { if (pressedA && Date.now() - lastTouch > 3000) { pressedA = null; keepPressed(); } }, 1000);
   function delegate(root) {
-    // A round button acts on finger down, and inverts. A tile or a row of
-    // watch tilts, and acts on the tap: when the finger lifts on it with
-    // no pull, so a pull that starts on a tile does not open it.
+    // A round button inverts, and a tile or a row of watch tilts. Both act
+    // on the tap: when the finger lifts on them with no pull, so a pull
+    // that starts on them moves the page and does not press them.
     let tap = null;
     root.addEventListener("pointerdown", (e) => {
       const el = e.target.closest("[data-a]");
@@ -549,12 +562,20 @@
       // the pressed look follows the data-a of the button, not the element.
       pressedA = el.dataset.a;
       el.classList.add("down");
-      act(el);
       keepPressed();
+      tap = { a: el.dataset.a, x: e.clientX, y: e.clientY };
     });
     root.addEventListener("pointerup", (e) => {
       const tp = tap; tap = null;
       untilt();
+      if (tp && tp.a) {
+        // A round button acts on release, on the same button, with no pull.
+        // The page can draw again while the finger is down, so the button
+        // is found again by its data-a.
+        const el = e.target.closest("[data-a]") || document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-a]");
+        if (el && el.dataset.a === tp.a && !dragging() && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) <= 14) act(el);
+        return;
+      }
       if (!tp || dragging() || Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 14) return;
       if (e.target.closest("[data-a]") !== tp.el) return;
       act(tp.el);

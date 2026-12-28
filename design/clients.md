@@ -35,7 +35,7 @@ On Android, an app on the home screen that the back button closed can open again
 
 ## Instant presses
 
-- **Act on finger down.** A button acts on `pointerdown`, not on `click`, which waits for the finger to lift. The page turns off double-tap zoom and the touch delay (`touch-action: none`).
+- **React on finger down, act on the tap.** A round button changes its look on `pointerdown`, and acts when the finger lifts on it without a pull, so a swipe across the buttons moves the page and presses nothing. The volume buttons act on `pointerdown`, as they repeat while held. Keys of the pad act on finger down: a swipe sends key down at once. The page turns off double-tap zoom and the touch delay (`touch-action: none`).
 - **React in the same frame.** The button changes its look at finger down, before the server answers. A short flash shows the acknowledgement of the server. An error shows on the button, with a retry.
 - **Small messages.** A key is a few bytes on a WebSocket that is already open. The server sends it at once on its open connection to the device (TCP no-delay).
 - **True hold.** Finger down sends key down, and finger up (or cancel) sends key up. While the finger is down, the phone sends a small heartbeat. If the heartbeats stop, the server sends key up, so a key never stays down.

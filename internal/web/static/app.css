@@ -84,6 +84,9 @@ main { flex: 1; overflow: hidden; position: relative; touch-action: pan-y; }
 
 /* pad: the touch area and the button row. */
 #p-pad { display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+/* The pad ends above the bottom: the buttons and the space under them are
+   where a pull moves the page. */
+#p-pad > .row { padding-bottom: clamp(48px, 9vh, 96px); }
 #target { font-size: 15px; color: var(--dim); }
 #target b { color: var(--fg); font-weight: 400; }
 .th { display: block; flex: none; width: 96px; height: 54px; background: #222 center/cover no-repeat; }
