@@ -1,6 +1,6 @@
 # Search (draft)
 
-Status: draft for review. Nothing here is built. The pictures are made with `docs/drafts/search.html` (made-up results): `docs/renders/search-*.png`. Issue: [[browse-and-search]].
+Status: design only. Search is not to be built yet (decided 2026-12-27); keep this draft for when it is. Nothing here is built. The pictures are made with `docs/drafts/search.html` (made-up results): `docs/renders/search-*.png`. Issue: [[browse-and-search]].
 
 ## Goal
 

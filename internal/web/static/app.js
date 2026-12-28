@@ -675,12 +675,28 @@
     } else if (on) drawAmb();
   }, 1000);
 
+  // appAccent is the color of the tile of the app that the device of the
+  // activity shows now, or null: the room is off, or the app has no tile
+  // or no color. The device reports the app by the label of its tile.
+  function appAccent(s) {
+    if (!s.activity || s.activity === "off") return null;
+    const id = (s.now && s.now.device) || (s.pad && s.pad.device);
+    const d = (s.devices || []).find((x) => x.id === id);
+    if (!d || !d.state.online || d.state.power === "off") return null;
+    const app = (s.now && s.now.device === id && s.now.app) || d.state.app;
+    const a = (s.apps || []).find((x) => x.device === id && x.label === app && x.color);
+    return a ? a.color : null;
+  }
   function render() {
     const s = state;
     if (!s) { $("#p-watch").innerHTML = '<p class="empty">connecting to the room</p>'; return; }
     applyGuesses(s);
     $("#title").textContent = "armrest · " + s.label;
-    if (s.accent) document.documentElement.style.setProperty("--accent", s.accent);
+    // The accent is the color of the app on the screen (its tile), or else
+    // the accent of the room.
+    const ac = appAccent(s) || s.accent;
+    if (ac) document.documentElement.style.setProperty("--accent", ac);
+    else document.documentElement.style.removeProperty("--accent");
 
     // Progress, or the fix line.
     let p = "";

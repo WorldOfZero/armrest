@@ -2,7 +2,7 @@
 title: "Add the browse page for Jellyfin and Roon"
 state: open
 resolution:
-priority: medium
+priority: low
 effort: large
 tags: [web, feature]
 created: 2026-12-27
@@ -26,7 +26,7 @@ Search Jellyfin and Roon on the phone and play the result on the right device, f
 
 ## Context
 
-See [[vision#The main screens]] and [[clients#Keyboard input]]. Roon browse and search are in the Roon extension API ([[devices#Roon]]); Jellyfin search is in its REST API, and its Sessions API starts playback on the Shield ([[devices#Jellyfin]]).
+See [[search]] for the draft design, and [[vision#The main screens]] and [[clients#Keyboard input]]. Roon browse and search are in the Roon extension API ([[devices#Roon]]); Jellyfin search is in its REST API, and its Sessions API starts playback on the Shield ([[devices#Jellyfin]]).
 
 ## Acceptance criteria
 
@@ -40,7 +40,7 @@ See [[vision#The main screens]] and [[clients#Keyboard input]]. Roon browse and 
 
 ## Notes
 
-<Record progress, findings, and open questions here while the work continues.>
+2026-12-27: Design only for now: the draft is design/search.md, with pictures in docs/renders/search-*.png. Do not build search until it is asked for.
 
 ## Resolution
 
