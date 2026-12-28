@@ -26,6 +26,13 @@ Guesses until [[spike-ha-latency]] and the first slice measure them.
 - **Press before connect.** A press in the first moments waits in a queue for at most 1 second. After that it is dropped, and the button shows that it was not sent. A D-pad press that arrives late is worse than a lost press.
 - A service worker needs HTTPS. See [[#Network and access]].
 
+### The back button, and blank screens
+
+On Android, an app on the home screen that the back button closed can open again as a blank screen: Chrome brings the page back from its back-forward cache with nothing drawn. Other web apps on the same phone do it too, so it is Chrome, not Armrest. Two things keep the remote from it:
+
+- The back button stays in the remote. It closes search, the ambient view or the text field; on **pad** it is back on the device of the pad; on another page it goes to **pad** (or **watch**). Chrome skips a history entry made without a touch, so the entry that catches back is made again at the next touch. Home, or the app switcher, leaves the remote.
+- A page that comes back from the back-forward cache loads again (`pageshow` with `persisted`). It comes from the cache of the service worker, so this is fast.
+
 ## Instant presses
 
 - **Act on finger down.** A button acts on `pointerdown`, not on `click`, which waits for the finger to lift. The page turns off double-tap zoom and the touch delay (`touch-action: none`).

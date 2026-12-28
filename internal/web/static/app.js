@@ -1194,6 +1194,36 @@
   if (ws.readyState === 1) ws.onopen();
   conn();
 
+  // ---- The back button of the phone stays in the remote. On Android, an
+  // app on the home screen that the back button closed can open again as
+  // a blank screen (the page comes back from the back-forward cache with
+  // nothing drawn). So back does what it means in the remote: it closes
+  // search, the ambient view or the text field; on pad it is back on the
+  // device; on another page it goes to pad (or watch). Chrome skips a
+  // history entry made without a touch, so the entry that catches back is
+  // made again at the next touch. ----
+  let trap = false;
+  document.addEventListener("pointerdown", () => {
+    if (trap) return;
+    trap = true;
+    history.pushState({ ar: 1 }, "");
+  }, true);
+  window.addEventListener("popstate", () => {
+    // Catch the next back too, where Chrome lets an entry without a touch
+    // count; the next touch makes one that counts.
+    history.pushState({ ar: 1 }, "");
+    trap = false;
+    if (srch.classList.contains("on")) closeSearch();
+    else if (amb.classList.contains("on")) amb.classList.remove("on");
+    else if (textRow.classList.contains("on")) hideText();
+    else if (page === "pad") { send({ t: "k", k: "back", p: "tap" }); flash(); vibrate(8); }
+    else go(PAGES.includes("pad") ? "pad" : "watch", false, "back");
+  });
+  // A page that comes back from the back-forward cache loads again: its
+  // connection is closed, and on Android its screen can stay blank. The
+  // page is in the cache of the service worker, so this is fast.
+  window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     navigator.serviceWorker.register("/sw.js");
   }
