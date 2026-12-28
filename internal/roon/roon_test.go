@@ -33,8 +33,9 @@ const (
 // services, over MOO on a WebSocket, as node-roon-api and its services
 // describe them.
 type fakeCore struct {
-	t  *testing.T
-	mu sync.Mutex
+	levels []string // the browse levels of search
+	t      *testing.T
+	mu     sync.Mutex
 
 	approved   bool     // the extension is enabled in Roon
 	registers  []string // the token of each register request
@@ -189,6 +190,8 @@ func (f *fakeCore) handle(m *message, body map[string]any, send func(verb, name,
 		}
 		f.requests = append(f.requests, m.name+" "+strings.Join(parts, " "))
 		ok(nil)
+	case svcBrowse + "/browse", svcBrowse + "/load":
+		f.browseReq(m, body, ok)
 	case svcImage + "/get_image":
 		key, _ := body["image_key"].(string)
 		f.images = append(f.images, fmt.Sprint(key, " ", body["scale"], " ", body["width"], "x", body["height"], " ", body["format"]))

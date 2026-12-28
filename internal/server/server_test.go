@@ -13,10 +13,16 @@ import (
 	"github.com/coder/websocket"
 	"github.com/runewake2/armrest/internal/demo"
 	"github.com/runewake2/armrest/internal/room"
+	"github.com/runewake2/armrest/internal/search"
 	"github.com/runewake2/armrest/internal/web"
 )
 
 func demoServer(t *testing.T) (*httptest.Server, map[string]interface{ Keys() []string }) {
+	srv, keys, _ := demoServerRoom(t)
+	return srv, keys
+}
+
+func demoServerRoom(t *testing.T) (*httptest.Server, map[string]interface{ Keys() []string }, *room.Room) {
 	t.Helper()
 	cfg, devs, fakes := demo.Room()
 	for _, f := range fakes {
@@ -26,14 +32,18 @@ func demoServer(t *testing.T) (*httptest.Server, map[string]interface{ Keys() []
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go r.Run(ctx)
-	s := &Server{Room: r, App: web.Build(), Version: "test", Art: map[string]ArtFunc{"demo": demo.Art}, Logf: t.Logf}
+	var entries []search.Entry
+	for _, sr := range cfg.Search {
+		entries = append(entries, search.Entry{ID: sr.ID, Label: sr.Label, Src: demo.Source(sr.ID, fakes[sr.Device]), Open: r.Opener(sr)})
+	}
+	s := &Server{Room: r, App: web.Build(), Version: "test", Art: map[string]ArtFunc{"demo": demo.Art}, Logf: t.Logf, Search: search.New(entries...)}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	keys := map[string]interface{ Keys() []string }{}
 	for id, f := range fakes {
 		keys[id] = f
 	}
-	return srv, keys
+	return srv, keys, r
 }
 
 func TestDemoServes(t *testing.T) {
@@ -101,4 +111,59 @@ func TestDemoServes(t *testing.T) {
 	if got := keys["shield"].Keys(); len(got) != 1 || got[0] != "up/tap" {
 		t.Errorf("shield keys = %v", got)
 	}
+}
+
+// TestSearchMessages: a search gives a group for each source, with the
+// number of the search; a play of a result plays it on its device.
+func TestSearchMessages(t *testing.T) {
+	srv, _, r := demoServerRoom(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	read := func() map[string]any {
+		_, b, err := c.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		json.Unmarshal(b, &m)
+		return m
+	}
+	if m := read(); len(m["search"].([]any)) != 3 {
+		t.Fatalf("hello = %v, want 3 sources", m)
+	}
+	c.Write(ctx, websocket.MessageText, []byte(`{"t":"search","n":4,"v":"lantern"}`))
+	groups := map[string]int{}
+	var first string
+	for len(groups) < 3 {
+		m := read()
+		if m["t"] != "found" {
+			continue
+		}
+		if m["n"].(float64) != 4 {
+			t.Fatalf("found n = %v", m["n"])
+		}
+		g := m["g"].(map[string]any)
+		items := g["items"].([]any)
+		groups[g["source"].(string)] = len(items)
+		if g["source"] == "jellyfin" && len(items) > 0 {
+			first = items[0].(map[string]any)["id"].(string)
+		}
+	}
+	if groups["jellyfin"] != 1 || groups["roon"] != 1 || groups["youtube"] != 1 || first != "jellyfin:lantern-season" {
+		t.Fatalf("groups = %v, first = %q", groups, first)
+	}
+	c.Write(ctx, websocket.MessageText, []byte(`{"t":"play","n":5,"id":"`+first+`"}`))
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if st := r.State(); st.Now != nil && st.Now.Title == "Lantern Season" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("now = %+v, want Lantern Season", r.State().Now)
 }

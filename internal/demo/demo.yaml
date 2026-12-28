@@ -60,3 +60,7 @@ activities:
       projector: { power: off }
       shield: { power: off }
       xbox: { power: off }
+search: # The sources of search, in the order of the page; made-up results in the demo
+  - { source: fake, id: jellyfin, label: watch, device: shield, app: moonfin }
+  - { source: fake, id: roon, label: music, device: music, activity: music }
+  - { source: fake, id: youtube, label: youtube, device: shield }

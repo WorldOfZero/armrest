@@ -76,6 +76,10 @@
       const m = JSON.parse(ev.data);
       if (m.t === "hello") {
         update(m.app);
+        sources = m.search || [];
+        $("#sbtn").style.display = sources.length ? "" : "none";
+      } else if (m.t === "found") {
+        if (m.n === sN) { sGroups[m.g.source] = m.g; drawSearch(); }
       } else if (m.t === "state") {
         state = m.s;
         watchAsks(state);
@@ -428,7 +432,7 @@
   const ARROWS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
   const held = {};
   document.addEventListener("keydown", (e) => {
-    if (e.target === text) return;
+    if (e.target === text || e.target === sq) return;
     const k = ARROWS[e.key];
     if (k) {
       e.preventDefault();
@@ -553,7 +557,7 @@
     root.addEventListener("pointercancel", () => { tap = null; untilt(); });
     function act(el) {
       vibrate(8);
-      const [t, id] = el.dataset.a.split(":");
+      const a = el.dataset.a, c = a.indexOf(":"), t = a.slice(0, c), id = a.slice(c + 1);
       if (t === "act") {
         send({ t: "act", id }, el);
         const a = state && state.activities.find((x) => x.id === id);
@@ -581,6 +585,9 @@
         if (id === "lyrics") lyricsTick(true);
       }
       else if (t === "q") { send({ t: "queue", id }, el); musView = "playing"; render(); }
+      else if (t === "play") { send({ t: "play", id }, el); remember(sq.value.trim()); closeSearch(); go("now"); }
+      else if (t === "sf") { sFilter = id; drawSearch(); }
+      else if (t === "rq") { sq.value = id; runSearch(); }
       else if (t === "go") go(id);
       else if (t === "app") {
         const [d, a] = id.split("/");
@@ -589,7 +596,7 @@
       }
     }
   }
-  [$("#p-watch"), $("#p-apps"), $("#p-now"), $("#p-room"), prog].forEach(delegate);
+  [$("#p-watch"), $("#p-apps"), $("#p-now"), $("#p-room"), prog, $("#srch")].forEach(delegate);
   // A click, not a pointerdown: a swipe that starts on the strip changes the page.
   // Only a tap that starts on the line: the click that follows a tap on
   // another page (an app tile, which opens pad) must not open now.
@@ -906,6 +913,58 @@
   }
 
   // The position moves forward on the phone; the server sends only changes.
+  // ---- Search ([[search]]): the field, the filters, and a group for each
+  // source as soon as it answers. A tap on a result plays it, and shows
+  // now. ----
+  const srch = $("#srch"), sq = $("#sq");
+  let sources = [], sN = 0, sGroups = {}, sFilter = "all", sTimer = 0;
+  function openSearch() { srch.classList.add("on"); sq.value = ""; sGroups = {}; sN = 0; drawSearch(); sq.focus(); }
+  function closeSearch() { srch.classList.remove("on"); sq.blur(); }
+  $("#sbtn").addEventListener("click", () => { touched = true; openSearch(); });
+  $("#sx").addEventListener("click", closeSearch);
+  sq.addEventListener("input", () => {
+    clearTimeout(sTimer);
+    sTimer = setTimeout(runSearch, 300);
+    if (!sN) drawSearch(); // the groups say "searching" at the first letter
+  });
+  sq.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); clearTimeout(sTimer); runSearch(); sq.blur(); }
+    else if (e.key === "Escape") closeSearch();
+  });
+  function runSearch() {
+    const q = sq.value.trim();
+    sGroups = {};
+    if (q) { const o = { t: "search", v: q }; send(o); sN = o.n; } else sN = 0;
+    drawSearch();
+  }
+  function recent() { try { return JSON.parse(localStorage.getItem("ar.recent")) || []; } catch (e) { return []; } }
+  function remember(q) {
+    if (!q) return;
+    try { localStorage.setItem("ar.recent", JSON.stringify([q].concat(recent().filter((r) => r !== q)).slice(0, 6))); } catch (e) {}
+  }
+  function drawSearch() {
+    $("#sf").innerHTML = [{ id: "all", label: "all" }].concat(sources).map((s) =>
+      `<b data-a="sf:${esc(s.id)}"${s.id === sFilter ? ' class="on"' : ""}>${esc(s.label)}</b>`).join("");
+    const q = sq.value.trim();
+    let h = "";
+    if (!q) {
+      const rec = recent();
+      h = rec.length ? "<h3>recent</h3>" + rec.map((r) => `<button class="qrow act" data-a="rq:${esc(r)}"><span><b>${esc(r)}</b></span></button>`).join("") :
+        '<p class="empty">find a film, a show, music or a video</p>';
+    } else for (const s of sources) {
+      if (sFilter !== "all" && sFilter !== s.id) continue;
+      const g = sGroups[s.id];
+      h += `<h3>${esc(s.label)}</h3>`;
+      if (!g) h += '<p class="sl">searching</p>';
+      else if (g.error) h += `<p class="sl">${esc(g.error)}</p>`;
+      else if (!g.items.length) h += '<p class="sl">nothing found</p>';
+      else h += g.items.map((it) => `<button class="qrow act ${esc(it.kind || "")}" data-a="play:${esc(it.id)}">` +
+        `<i${it.art ? ` style="background-image:url(&quot;${esc(it.art)}&quot;)"` : ""}></i>` +
+        `<span><b>${esc(it.title)}</b><small>${esc(it.subtitle || "")}</small></span></button>`).join("");
+    }
+    $("#sr").innerHTML = h;
+  }
+
   // ---- Music on the now page: the covers of the track and of the next
   // three, which move when the track changes; the queue; live lyrics. The
   // elements stay in the page (a redraw would restart the motion and lose

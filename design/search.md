@@ -1,6 +1,6 @@
-# Search (draft)
+# Search
 
-Status: design only. Search is not to be built yet (decided 2026-12-27); keep this draft for when it is. Nothing here is built. The pictures are made with `docs/drafts/search.html` (made-up results): `docs/renders/search-*.png`. Issue: [[browse-and-search]].
+Status: built in 0.1.15 for Jellyfin, Roon and YouTube. Issue: [[browse-and-search]]. The pictures are of the demo (made-up results): `docs/renders/search-*.png`.
 
 ## Goal
 
@@ -8,43 +8,41 @@ Find a film, a show, an album or a video from the phone, and play it with one ta
 
 ## Where it lives
 
-A search glass at the top right of every page, in the accent color. A tap opens the search page over the page you are on, with the field focused, so the keyboard opens at once. Back, or a swipe right, closes it.
+A search glass at the top right of every page. A tap opens search over the page you are on, with the field focused, so the keyboard opens at once. The cross, or Escape, closes it.
 
-Before you type, the page shows your recent searches (`search-empty.png`). A tap on one searches again.
+Before you type, the page shows your last six searches (`search-empty.png`). A tap on one searches again. They stay on the phone.
 
 ## Results
 
-Results come as you type, 250 ms after the last letter. The server asks every source at the same time and sends each group as soon as its source answers, so a slow source never holds back a fast one (`search-results.png`):
+Results come as you type, 300 ms after the last letter. The server asks every source at the same time and sends each group as soon as its source answers, so a slow source never holds back a fast one (`search-results.png`). A group says "searching" until its source answers, and a quiet line when it has nothing, did not answer, or is off ("no key"): a missing result is never a silent gap.
 
 | Group | Source | One tap on a result |
 |---|---|---|
-| watch | Jellyfin (films, shows) | A film plays from the start, or from where it stopped. A show plays the next episode that is not watched. |
-| music | Roon (artists, albums, tracks) | Plays now in the Home Audio zone. |
-| youtube | YouTube Data API | Opens the video on the Shield. |
+| watch | Jellyfin: films and shows | A film plays from where it stopped. A show plays its next episode that is not watched. They play on the Moonfin session of the Shield; when Moonfin is closed, it opens first, and the play waits for its session. |
+| music | Roon: albums, artists, tracks, playlists (the library and the streaming services of Roon) | Plays now in Home Audio, and starts the music activity. |
+| youtube | YouTube Data API: videos | Opens the video in the YouTube app of the Shield. |
 
-Filters under the field (all, watch, music, youtube) narrow the list to one group (`search-music.png`). A result tilts toward the finger while it is down, as the tiles do, and its title takes the accent color. It does not fill with white: in a list the fill is too loud.
+The words under the field (all, watch, music, youtube) narrow the list to one group (`search-music.png`). A result tilts toward the finger while it is down, and its title takes the accent color; it does not fill with white. After the tap, the remote shows **now** (`search-played.png`). When the room is off, the tap starts the activity of the device first.
 
-A hold on a result gives the second actions: for music, play next and add to queue; for a show, open the show in Moonfin instead of playing.
+## Sources
 
-When a source has no key or does not answer, its group says so in one quiet line ("youtube: no key"), so a result that is missing is never a silent gap.
+Search is a small engine with one interface for every service (`internal/search`): a source finds results for a query and plays a result, with an opener that the room gives it (open the app or a link on its device, and start its activity). A new service is a new source and a new `source:` kind in the setup; the engine, the server and the page do not change. The shape follows the federated search of taildash (each source answers on its own, and each group streams as it comes), without its account links and tailnet nodes, which a remote of one room does not need.
 
-## After the tap
+The setup lists the sources in the order of the page:
 
-The remote goes to **now** at once and shows the steps of the start, as the activities do (`search-starting.png`): the soundbar and its input, the Shield, the app, then the title playing. When the room is off, the tap starts the activity first. Music starts the music activity; the Shield turns off when Roon plays.
+```yaml
+search:
+  - { source: jellyfin, label: watch, device: shield, app: moonfin }
+  - { source: roon, label: music, device: music, activity: music }
+  - { source: youtube, label: youtube, device: shield }
+```
 
-## How it plays
+- **Jellyfin:** `/Items` with `searchTerm`, films and series. Play: the session of the client that takes remote control (`match` of the `jellyfin` setup), `/Shows/NextUp` for a series, the position of the user, then `POST /Sessions/<id>/Playing?playCommand=PlayNow`.
+- **Roon:** the browse API (`com.roonlabs.browse:1`, hierarchy `search`) in its own session key, so it does not move the browse of a Roon app. The item keys of Roon last only while the browse stays at their level, so a play runs the search again, finds the same item, and follows "Play Album" (or the track) and "Play Now" in the zone.
+- **YouTube:** `search.list` of the Data API. Each search costs 100 of the 10,000 free units of a day, so the source is asked only from three letters, and each answer is kept a minute. Play opens `https://www.youtube.com/watch?v=<id>` on the Shield, which Android TV opens in the YouTube app.
+- **Crunchyroll:** not a source. It has no public API: the only search is the private API of its apps, with a client id taken from the app, which can break at any time and is outside its terms. Its tile still opens the app.
 
-- **Jellyfin:** with Moonfin open on the Shield, the server asks Jellyfin to play the item on the Moonfin session (Sessions API). With Moonfin closed, it opens Moonfin with its deep link, `moonfin://play?id=<item>`.
-- **YouTube:** the deep link `https://www.youtube.com/watch?v=<id>` opens the video in the YouTube app of the Shield.
-- **Roon:** the browse API of Roon: search, then the play action of the result, in the zone of the room.
+## Not yet
 
-## Speed and cost
-
-- The server keeps a session to each source, so a search is one request each. Results are cached for a minute.
-- A YouTube search costs 100 of the 10,000 free units of a day. The YouTube group asks only after 3 letters, and only once you stop typing for 600 ms, so a normal evening stays far under the limit.
-- The page is part of the app, so it must fit in the size budget (`TestSizeBudget`).
-
-## Open questions
-
-- Should a show play the next episode (one tap), or open the show (two taps, but you choose)? The draft plays the next episode, and a hold opens the show.
-- Should search also be on the Shield's own keyboard? When the Shield asks for text, the field opens on the pad (built); search on the phone is a second way, not a replacement.
+- A hold on a result for the second actions (play next, add to queue, open the show instead of playing).
+- Search on the lite page.

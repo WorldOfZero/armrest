@@ -255,6 +255,14 @@ func (r *Room) Launch(dev, appID string, done func(error)) {
 		done(fmt.Errorf("no app %q on %q", appID, dev))
 		return
 	}
+	r.LaunchLink(dev, target, done)
+}
+
+// LaunchLink opens a link or an app (as the Launch of an app in the
+// setup) on dev, such as the link of a video. When the room is not in an
+// activity with dev on the pad, it starts that activity first, and opens
+// the link when the run ends.
+func (r *Room) LaunchLink(dev, target string, done func(error)) {
 	launch := func() {
 		r.do(dev, func(ctx context.Context, d device.Device) error {
 			if l, ok := d.(device.Launcher); ok {
@@ -298,6 +306,15 @@ func (r *Room) Launch(dev, appID string, done func(error)) {
 		return
 	}
 	launch()
+}
+
+// Ensure starts the activity id when it is not the active one. It returns
+// at once.
+func (r *Room) Ensure(id string) error {
+	if r.State().Activity == id {
+		return nil
+	}
+	return r.Start(id)
 }
 
 // Seek moves the position of what plays on the device that now shows, in

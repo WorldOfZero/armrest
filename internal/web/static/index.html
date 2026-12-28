@@ -24,7 +24,7 @@ else window.AR_WS = new WebSocket((location.protocol === "https:" ? "wss://" : "
 <body>
 <div id="pano"></div>
 <div id="app" class="stale">
-  <header><span id="title">armrest</span><span id="conn">connecting</span></header>
+  <header><span id="title">armrest</span><span id="conn">connecting</span><button id="sbtn" aria-label="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button></header>
   <nav id="pivots"></nav>
   <div id="progress"></div>
   <main>
@@ -52,6 +52,11 @@ else window.AR_WS = new WebSocket((location.protocol === "https:" ? "wss://" : "
     <button class="t" id="vlevel" data-v="mute" aria-label="mute">&nbsp;<small>&nbsp;</small></button>
     <button class="t" data-v="up" aria-label="volume up">+</button>
   </footer>
+</div>
+<div id="srch">
+  <div id="sh"><input id="sq" type="search" enterkeyhint="search" placeholder="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button id="sx" aria-label="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div id="sf"></div>
+  <div id="sr"></div>
 </div>
 <div id="toast"></div>
 <div id="amb"><div class="bg"></div><div class="hd"></div><div class="art"></div><div class="tt"></div><div class="sub"></div><div class="bar"><i></i></div></div>

@@ -37,6 +37,7 @@ import (
 	"github.com/runewake2/armrest/internal/lyrics"
 	"github.com/runewake2/armrest/internal/room"
 	"github.com/runewake2/armrest/internal/roon"
+	"github.com/runewake2/armrest/internal/search"
 	"github.com/runewake2/armrest/internal/server"
 	"github.com/runewake2/armrest/internal/split"
 	"github.com/runewake2/armrest/internal/tlscert"
@@ -69,10 +70,16 @@ func main() {
 
 	art := map[string]server.ArtFunc{}
 	var r *room.Room
+	var finder *search.Engine
 	if *demoMode {
-		cfg, devs, _ := demo.Room()
+		cfg, devs, fakes := demo.Room()
 		r = room.New(cfg, devs, demo.NewScener(), log.Printf)
 		art["demo"] = demo.Art
+		var entries []search.Entry
+		for _, sr := range cfg.Search {
+			entries = append(entries, search.Entry{ID: sr.ID, Label: sr.Label, Src: demo.Source(sr.ID, fakes[sr.Device]), Open: r.Opener(sr)})
+		}
+		finder = search.New(entries...)
 	} else {
 		if *cfgPath == "" {
 			log.Fatal("give -config, or -demo")
@@ -153,11 +160,12 @@ func main() {
 			sc = hc
 		}
 		r = room.New(cfg, devs, sc, log.Printf)
+		finder = searchEngine(cfg, r, devs, jf, yt)
 	}
 	go r.Run(ctx)
 
 	app := web.Build()
-	s := &server.Server{Room: r, App: app, Version: version, Art: art, Logf: log.Printf}
+	s := &server.Server{Room: r, App: app, Version: version, Art: art, Logf: log.Printf, Search: finder}
 	// Lyrics come from LRCLIB; the demo has its own, offline.
 	if *demoMode {
 		s.Lyrics = func(ctx context.Context, track, artist, album string, duration float64) (any, error) {
@@ -297,3 +305,41 @@ func pair(args []string) {
 }
 
 func urlUnescape(s string) (string, error) { return url.QueryUnescape(s) }
+
+// searchEngine makes the sources of search of the setup. A source that
+// cannot work (no key, or no device of its kind) shows why on the page.
+func searchEngine(cfg *config.Config, r *room.Room, devs map[string]device.Device, jf *jellyfin.Watcher, yt *youtube.Finder) *search.Engine {
+	var entries []search.Entry
+	for _, sr := range cfg.Search {
+		en := search.Entry{ID: sr.ID, Label: sr.Label, Open: r.Opener(sr)}
+		switch sr.Source {
+		case "jellyfin":
+			if jf != nil {
+				en.Src = jf
+			} else {
+				en.Off = "no key"
+			}
+		case "youtube":
+			// A search costs 100 of 10,000 units a day: only longer words.
+			en.MinLen = 3
+			if yt != nil {
+				en.Src = yt
+			} else {
+				en.Off = "no key"
+			}
+		case "roon":
+			if z, ok := devs[sr.Device].(*roon.Zone); ok {
+				en.Src = z
+			} else {
+				en.Off = "no roon device"
+			}
+		default:
+			en.Off = "not here"
+		}
+		entries = append(entries, en)
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	return search.New(entries...)
+}

@@ -1,6 +1,7 @@
 package youtube
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -90,5 +91,35 @@ func TestSameChannel(t *testing.T) {
 		if got := sameChannel(c.result, c.reported); got != c.want {
 			t.Errorf("sameChannel(%q, %q) = %v, want %v", c.result, c.reported, got, c.want)
 		}
+	}
+}
+
+// TestSearchSource: the search source gives videos with their ids, and
+// Play opens the link of the video.
+func TestSearchSource(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Goog-Api-Key") != "k" || r.URL.Query().Get("q") != "lofi" {
+			http.Error(w, "no", 403)
+			return
+		}
+		w.Write([]byte(`{"items":[{"id":{"videoId":"abcDEF12345"},"snippet":{"title":"Lofi &amp; rain","channelTitle":"Chill","thumbnails":{"high":{"url":"https://i.ytimg.com/vi/abcDEF12345/hqdefault.jpg"}}}},
+		  {"id":{"videoId":"bad id!"},"snippet":{"title":"Bad"}}]}`))
+	}))
+	defer srv.Close()
+	f := New("k", t.Logf)
+	f.base = srv.URL
+	rs, err := f.Search(context.Background(), "lofi")
+	if err != nil || len(rs) != 1 || rs[0].ID != "abcDEF12345" || rs[0].Title != "Lofi & rain" || rs[0].Subtitle != "Chill" || rs[0].Kind != "video" {
+		t.Fatalf("search: %v %+v", err, rs)
+	}
+	var opened string
+	if err := f.Play(context.Background(), rs[0].ID, func(_ context.Context, target string) error { opened = target; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if opened != "https://www.youtube.com/watch?v=abcDEF12345" {
+		t.Errorf("opened %q", opened)
+	}
+	if f.Play(context.Background(), "x/../y", func(context.Context, string) error { return nil }) == nil {
+		t.Error("a bad id plays")
 	}
 }

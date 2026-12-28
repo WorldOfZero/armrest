@@ -33,6 +33,7 @@ const (
 	svcPing      = "com.roonlabs.ping:1"      // node-roon-api lib.js
 	svcTransport = "com.roonlabs.transport:2" // node-roon-api-transport lib.js
 	svcImage     = "com.roonlabs.image:1"     // node-roon-api-image lib.js
+	svcBrowse    = "com.roonlabs.browse:1"    // node-roon-api-browse lib.js
 )
 
 const (
@@ -110,6 +111,10 @@ type Zone struct {
 
 	// changed is the function of Run. Only the goroutine of Run uses it.
 	changed func()
+
+	// bmu keeps one browse at a time: the browse of Roon is a stack of
+	// levels for each session key.
+	bmu sync.Mutex
 
 	mu      sync.Mutex
 	conn    *mooConn // nil until the Core registers the extension
@@ -349,7 +354,7 @@ func (z *Zone) register(ctx context.Context, m *mooConn, info coreInfo, errc <-c
 		Publisher:        "Armrest",
 		Email:            "",
 		Website:          "https://github.com/runewake2/armrest",
-		RequiredServices: []string{svcTransport, svcImage},
+		RequiredServices: []string{svcTransport, svcImage, svcBrowse},
 		OptionalServices: []string{},
 		ProvidedServices: []string{svcPing},
 		Token:            z.token(info.CoreID),

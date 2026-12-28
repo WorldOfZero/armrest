@@ -2,7 +2,7 @@
 title: "Add the browse page for Jellyfin and Roon"
 state: open
 resolution:
-priority: low
+priority: medium
 effort: large
 tags: [web, feature]
 created: 2026-12-27
@@ -18,20 +18,24 @@ depends-on: []
 remote:
 ---
 
-# Add the browse page for Jellyfin and Roon
+# Add search for Jellyfin, Roon and YouTube
 
 ## Summary
 
-Search Jellyfin and Roon on the phone and play the result on the right device, faster than typing on the Shield.
+Search Jellyfin, Roon and YouTube on the phone and play the result on the right device, faster than typing on the Shield. Further services plug in as new sources.
 
 ## Context
 
-See [[search]] for the draft design, and [[vision#The main screens]] and [[clients#Keyboard input]]. Roon browse and search are in the Roon extension API ([[devices#Roon]]); Jellyfin search is in its REST API, and its Sessions API starts playback on the Shield ([[devices#Jellyfin]]).
+See [[search]] for the design, and [[vision#The main screens]] and [[clients#Keyboard input]]. Roon browse and search are in the Roon extension API ([[devices#Roon]]); Jellyfin search is in its REST API, and its Sessions API starts playback on the Shield ([[devices#Jellyfin]]).
 
 ## Acceptance criteria
 
-- [ ] A search shows results from both, and one tap plays a result.
-- [ ] The page stays inside the size budget of the app.
+- [x] A search shows results from each source as it answers, and one tap plays a result (demo, and fakes of each API).
+- [ ] One tap plays a Jellyfin film and the next episode of a show in Moonfin on the real Shield, also when Moonfin is closed.
+- [ ] One tap plays a Roon album and track in Home Audio on the real Core.
+- [ ] One tap opens a YouTube video on the real Shield.
+- [x] The page stays inside the size budget of the app.
+- [ ] check: `go test ./internal/search ./internal/jellyfin ./internal/roon ./internal/youtube ./internal/server`
 - [ ] check: `go test ./internal/web -run TestSizeBudget`
 
 ## Out of scope
@@ -52,3 +56,4 @@ See [[search]] for the draft design, and [[vision#The main screens]] and [[clien
 
 <Scripts for the acceptance criteria that need more than one line. A criterion names a script with `check: [[#<script-name>]]`.
 Give each script a heading "### <script-name>" in kebab-case, and one fenced code block below it, with the language sh, bash, nu, or python.>
+2026-12-28: Built in 0.1.15 (asked for). The engine is internal/search: one Source interface for every service, after the federated search of taildash, without its account links. Sources: jellyfin, roon (browse API; the extension now asks for com.roonlabs.browse:1), youtube. Crunchyroll is not a source: no public API. Open: the checks on the real devices above, and the hold for second actions.

@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/runewake2/armrest/internal/device"
 	"github.com/runewake2/armrest/internal/room"
+	"github.com/runewake2/armrest/internal/search"
 	"github.com/runewake2/armrest/internal/web"
 )
 
@@ -35,6 +36,8 @@ type Server struct {
 	Art map[string]ArtFunc
 	// Lyrics serves /lyrics?track=&artist=&album=&duration=; nil is none.
 	Lyrics LyricsFunc
+	// Search finds and plays films, shows, music and videos; nil is none.
+	Search *search.Engine
 	Logf   func(string, ...any)
 }
 
@@ -187,7 +190,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		}
 		// app is the version of the page: a phone that runs an older page
 		// from its cache reloads.
-		hello, _ := json.Marshal(map[string]any{"t": "hello", "v": s.Version, "app": s.App.Version})
+		hello, _ := json.Marshal(map[string]any{"t": "hello", "v": s.Version, "app": s.App.Version, "search": s.Search.Sources()})
 		if c.Write(ctx, websocket.MessageText, hello) != nil || writeState() != nil {
 			return
 		}
@@ -222,6 +225,9 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	// A new search cancels the search before it: its late groups are of no use.
+	var stopSearch context.CancelFunc = func() {}
+	defer func() { stopSearch() }()
 	for {
 		_, b, err := c.Read(ctx)
 		if err != nil {
@@ -233,6 +239,18 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		}
 		if m.T == "ping" {
 			sendMsg(map[string]any{"t": "pong"})
+			continue
+		}
+		if m.T == "search" {
+			stopSearch()
+			sctx, cancelSearch := context.WithCancel(ctx)
+			stopSearch = cancelSearch
+			n, q := m.N, m.V
+			go s.Search.Search(sctx, q, func(g search.Group) {
+				if sctx.Err() == nil {
+					sendMsg(map[string]any{"t": "found", "n": n, "g": g})
+				}
+			})
 			continue
 		}
 		n := m.N
@@ -270,6 +288,17 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			s.Room.Control(m.ID, done)
 		case "app":
 			s.Room.Launch(m.D, m.ID, done)
+		case "play":
+			// Opening the app can take some seconds: the reply comes later.
+			go func(id string) {
+				pctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				defer cancel()
+				err := s.Search.Play(pctx, id)
+				if err != nil && s.Logf != nil {
+					s.Logf("search: play %s: %v", id, err)
+				}
+				done(err)
+			}(m.ID)
 		default:
 			done(errUnknown(m.T))
 		}

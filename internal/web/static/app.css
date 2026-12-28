@@ -42,7 +42,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* Title and pivot headers. */
 header { padding: 14px var(--pad) 0; display: flex; justify-content: space-between; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg); font-weight: 600; }
-#conn { color: var(--accent); text-transform: lowercase; letter-spacing: 0; font-weight: 400; }
+#conn { color: var(--accent); text-transform: lowercase; letter-spacing: 0; font-weight: 400; margin-left: auto; margin-right: 14px; }
+#sbtn { width: 30px; height: 30px; margin: -6px -6px 0 0; display: grid; place-items: center; }
+#sbtn svg, #sx svg { width: 22px; height: 22px; fill: none; stroke: var(--fg); stroke-width: 1.8; stroke-linecap: round; }
 nav { display: flex; gap: 22px; padding: 0 0 0 var(--pad); white-space: nowrap; overflow: hidden; font-size: 54px; font-weight: 300; line-height: 1.15; letter-spacing: -.02em; }
 nav b { font-weight: inherit; color: var(--faint); transition: color .15s; }
 nav b.on { color: var(--fg); }
@@ -253,3 +255,22 @@ h2 { font-size: 22px; font-weight: 300; margin: 22px 0 6px; }
 #mv-lyrics .plain { font-size: 20px; font-weight: 300; line-height: 1.45; color: var(--fg); }
 #mv-lyrics .credit { font-size: 11px; color: var(--dim); letter-spacing: .04em; margin: -40vh 0 0; padding-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) { #strip .cov, #strip, #mv-lyrics .ly p { transition: none; } }
+
+/* Search ([[search]]): over the page, the field at the top, the words of
+   the filters, then a group for each source as it answers. */
+#srch { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: none; flex-direction: column; padding: calc(10px + env(safe-area-inset-top)) var(--pad) 0; }
+#srch.on { display: flex; animation: in-fwd .18s cubic-bezier(.2, .8, .2, 1); }
+#sh { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid var(--accent); }
+#sq { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--fg); font: inherit; font-size: 34px; font-weight: 300; padding: 6px 0; }
+#sq::-webkit-search-cancel-button { display: none; }
+#sx { width: 40px; height: 40px; display: grid; place-items: center; }
+#sf { display: flex; gap: 18px; margin-top: 12px; font-size: 20px; font-weight: 300; flex: none; }
+#sf b { font-weight: 300; color: rgba(255, 255, 255, .3); transition: color .2s; }
+#sf b.on { color: var(--fg); }
+#sf b.down { background: none; color: var(--fg); }
+#sr { flex: 1; overflow-y: auto; margin-top: 6px; padding-bottom: 24px; touch-action: pan-y; }
+#sr h3 { font-size: 24px; font-weight: 300; color: var(--dim); margin: 16px 0 4px; }
+#sr .sl { font-size: 15px; color: var(--dim); margin: 2px 0 8px; }
+#sr .qrow.down b { color: var(--accent); }
+#sr .qrow.video i { width: 86px; }
+#sr .qrow.artist i { border-radius: 50%; }

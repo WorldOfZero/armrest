@@ -83,10 +83,13 @@ func (w *Watcher) Run(ctx context.Context) {
 }
 
 type session struct {
-	ID             string `json:"Id"`
-	DeviceName     string `json:"DeviceName"`
-	Client         string `json:"Client"`
-	NowPlayingItem *struct {
+	ID         string `json:"Id"`
+	DeviceName string `json:"DeviceName"`
+	Client     string `json:"Client"`
+	UserID     string `json:"UserId"`
+	// SupportsRemoteControl: the session can take a play command.
+	SupportsRemoteControl bool `json:"SupportsRemoteControl"`
+	NowPlayingItem        *struct {
 		ID                    string            `json:"Id"`
 		Name                  string            `json:"Name"`
 		Type                  string            `json:"Type"`

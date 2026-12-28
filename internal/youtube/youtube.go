@@ -89,48 +89,71 @@ func (f *Finder) Thumb(title, channel string, done func()) (string, bool) {
 	return "", false
 }
 
-func (f *Finder) search(title, channel string) (string, error) {
-	q := url.Values{
-		"part": {"snippet"}, "type": {"video"}, "maxResults": {"5"},
-		"q": {strings.TrimSpace(title + " " + channel)},
+type snippet struct {
+	Title        string `json:"title"`
+	ChannelTitle string `json:"channelTitle"`
+	Thumbnails   map[string]struct {
+		URL string `json:"url"`
+	} `json:"thumbnails"`
+}
+
+type found struct {
+	ID struct {
+		VideoID string `json:"videoId"`
+	} `json:"id"`
+	Snippet snippet `json:"snippet"`
+}
+
+// thumb is the best https thumbnail of a result, or "".
+func (sn snippet) thumb() string {
+	for _, size := range []string{"high", "medium", "default"} {
+		if t, ok := sn.Thumbnails[size]; ok && strings.HasPrefix(t.URL, "https://") {
+			return t.URL
+		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", f.base+"/search?"+q.Encode(), nil)
+	return ""
+}
+
+// find runs a search of videos for q.
+func (f *Finder) find(ctx context.Context, q string, max int) ([]found, error) {
+	v := url.Values{"part": {"snippet"}, "type": {"video"}, "maxResults": {fmt.Sprint(max)}, "q": {q}}
+	req, err := http.NewRequestWithContext(ctx, "GET", f.base+"/search?"+v.Encode(), nil)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	// The key goes in a header, not in the URL, so it is in no log.
 	req.Header.Set("X-Goog-Api-Key", f.key)
 	resp, err := f.http.Do(req)
 	if err != nil {
-		// The error of the client has the URL, with the key in it: keep the
-		// key out of the log.
+		// The error of the client has the URL: keep the query and any key
+		// out of the log.
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return "", fmt.Errorf("search: %w", err)
+		return nil, fmt.Errorf("search: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("search: %s", resp.Status)
+		return nil, fmt.Errorf("search: %s", resp.Status)
 	}
 	var r struct {
-		Items []struct {
-			Snippet struct {
-				Title        string `json:"title"`
-				ChannelTitle string `json:"channelTitle"`
-				Thumbnails   map[string]struct {
-					URL string `json:"url"`
-				} `json:"thumbnails"`
-			} `json:"snippet"`
-		} `json:"items"`
+		Items []found `json:"items"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return nil, err
+	}
+	return r.Items, nil
+}
+
+func (f *Finder) search(title, channel string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	items, err := f.find(ctx, strings.TrimSpace(title+" "+channel), 5)
+	if err != nil {
 		return "", err
 	}
-	for _, it := range r.Items {
+	for _, it := range items {
 		sn := it.Snippet
 		if norm(html.UnescapeString(sn.Title)) != norm(title) {
 			continue
@@ -138,10 +161,8 @@ func (f *Finder) search(title, channel string) (string, error) {
 		if !sameChannel(html.UnescapeString(sn.ChannelTitle), channel) {
 			continue
 		}
-		for _, size := range []string{"high", "medium", "default"} {
-			if t, ok := sn.Thumbnails[size]; ok && strings.HasPrefix(t.URL, "https://") {
-				return t.URL, nil
-			}
+		if t := sn.thumb(); t != "" {
+			return t, nil
 		}
 	}
 	return "", nil

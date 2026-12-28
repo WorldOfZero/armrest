@@ -23,8 +23,33 @@ type Config struct {
 	Scenes     []Scene           `yaml:"scenes,omitempty"`
 	Controls   []Control         `yaml:"controls,omitempty"`
 	Activities []Activity        `yaml:"activities"`
+	// Search is the sources of search, in the order of the page ([[search]]).
+	Search []Search `yaml:"search,omitempty"`
 	// Accent is the accent color of the UI, such as "#ff0097".
 	Accent string `yaml:"accent,omitempty"`
+}
+
+// SearchSources are the kinds of sources of search. A new service is a
+// new kind here and a new search.Source.
+var SearchSources = []string{"jellyfin", "roon", "youtube", "fake"}
+
+// Search is a source of search, and where its results play.
+type Search struct {
+	// Source is the kind: jellyfin, roon, youtube (or fake, in a demo).
+	Source string `yaml:"source"`
+	// ID names the source in the results; empty is the source.
+	ID string `yaml:"id,omitempty"`
+	// Label is the name of its group on the page, such as "watch".
+	Label string `yaml:"label,omitempty"`
+	// Device is the device where the results play: the Roon zone for
+	// roon, the device that opens the app or the link for the others.
+	Device string `yaml:"device"`
+	// App is the app of Device that opens before a result plays (the
+	// client of Jellyfin), by its id.
+	App string `yaml:"app,omitempty"`
+	// Activity starts before a result plays, when it is not on. Empty is
+	// the activity with Device on the pad.
+	Activity string `yaml:"activity,omitempty"`
 }
 
 // Room names the room.
@@ -320,6 +345,43 @@ func (c *Config) check() error {
 			bad("jellyfin needs url, key_env and device")
 		} else if _, ok := c.Devices[j.Device]; !ok {
 			bad("jellyfin: no device %q", j.Device)
+		}
+	}
+	acts := map[string]bool{}
+	for _, a := range c.Activities {
+		acts[a.ID] = true
+	}
+	seenSrc := map[string]bool{}
+	for i, sr := range c.Search {
+		if !slices.Contains(SearchSources, sr.Source) {
+			bad("search %d: source must be one of %s", i+1, strings.Join(SearchSources, ", "))
+			continue
+		}
+		if sr.ID == "" {
+			c.Search[i].ID = sr.Source
+		}
+		if sr.Label == "" {
+			c.Search[i].Label = c.Search[i].ID
+		}
+		if seenSrc[c.Search[i].ID] {
+			bad("two search sources with id %q", c.Search[i].ID)
+		}
+		seenSrc[c.Search[i].ID] = true
+		d, ok := c.Devices[sr.Device]
+		if !ok {
+			bad("search %s: no device %q", c.Search[i].ID, sr.Device)
+		}
+		if sr.App != "" && !slices.ContainsFunc(d.Apps, func(a App) bool { return a.ID == sr.App }) {
+			bad("search %s: device %s has no app %q", c.Search[i].ID, sr.Device, sr.App)
+		}
+		if sr.Activity != "" && !acts[sr.Activity] {
+			bad("search %s: no activity %q", c.Search[i].ID, sr.Activity)
+		}
+		if sr.Source == "jellyfin" && c.Jellyfin == nil {
+			bad("search %s: needs jellyfin", c.Search[i].ID)
+		}
+		if sr.Source == "youtube" && c.YouTube == nil {
+			bad("search %s: needs youtube", c.Search[i].ID)
 		}
 	}
 	if needHass && (c.Hass == nil || c.Hass.URL == "") {
