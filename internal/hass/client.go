@@ -369,15 +369,48 @@ func (c *Client) Scene(ctx context.Context, entity string) error {
 	return c.Service(ctx, "scene", "turn_on", entity, nil)
 }
 
+// The supported_features bits of a cover in Home Assistant.
+const (
+	coverOpen      = 1
+	coverClose     = 2
+	coverStop      = 8
+	coverOpenTilt  = 16
+	coverCloseTilt = 32
+	coverStopTilt  = 64
+)
+
 // Switch works a control: on or off for a light or a switch, open, close
-// or stop for a cover.
+// or stop for a cover. A cover that only tilts, such as a blind tilt
+// motor, gets the tilt service: Home Assistant refuses open_cover on it.
 func (c *Client) Switch(ctx context.Context, entity, action string) error {
 	domain, _, _ := strings.Cut(entity, ".")
 	service := map[string]string{"on": "turn_on", "off": "turn_off", "open": "open_cover", "close": "close_cover", "stop": "stop_cover"}[action]
 	if service == "" {
 		return fmt.Errorf("no action %q", action)
 	}
+	if domain == "cover" {
+		service = c.coverService(entity, action, service)
+	}
 	return c.Service(ctx, domain, service, entity, nil)
+}
+
+// coverService is the service of a cover for action, from the features
+// that the cover reports.
+func (c *Client) coverService(entity, action, service string) string {
+	e, ok := c.Get(entity)
+	if !ok {
+		return service
+	}
+	f, ok := e.Attributes["supported_features"].(float64)
+	if !ok {
+		return service
+	}
+	bits := int(f)
+	b := map[string][2]int{"open": {coverOpen, coverOpenTilt}, "close": {coverClose, coverCloseTilt}, "stop": {coverStop, coverStopTilt}}[action]
+	if bits&b[0] == 0 && bits&b[1] != 0 {
+		return service + "_tilt"
+	}
+	return service
 }
 
 // Status is the observed state of a control, such as on, off, open,

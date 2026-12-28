@@ -269,3 +269,27 @@ func TestJellyfinNowPlaying(t *testing.T) {
 	}
 	t.Fatalf("now = %+v", d.State().Now)
 }
+
+// TestCoverTilt: a cover that only tilts (supported_features 16|32|64|128)
+// gets open_cover_tilt; a cover that opens gets open_cover.
+func TestCoverTilt(t *testing.T) {
+	c := NewClient("http://127.0.0.1:1", "tok", t.Logf)
+	c.mu.Lock()
+	c.entities = map[string]Entity{
+		"cover.tilt":  {State: "closed", Attributes: map[string]any{"supported_features": 240.0}},
+		"cover.blind": {State: "closed", Attributes: map[string]any{"supported_features": 15.0}},
+	}
+	c.mu.Unlock()
+	for _, x := range []struct{ entity, action, want string }{
+		{"cover.tilt", "open", "open_cover_tilt"},
+		{"cover.tilt", "close", "close_cover_tilt"},
+		{"cover.tilt", "stop", "stop_cover_tilt"},
+		{"cover.blind", "open", "open_cover"},
+		{"cover.blind", "close", "close_cover"},
+		{"cover.none", "open", "open_cover"},
+	} {
+		if got := c.coverService(x.entity, x.action, map[string]string{"open": "open_cover", "close": "close_cover", "stop": "stop_cover"}[x.action]); got != x.want {
+			t.Errorf("%s %s = %s, want %s", x.entity, x.action, got, x.want)
+		}
+	}
+}
