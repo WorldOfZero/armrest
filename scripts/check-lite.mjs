@@ -107,8 +107,14 @@ if ((await pv()).includes("apps")) {
   check("app goes to pad", (await val(`document.querySelector("#pv b.on").textContent`)) === "pad");
 }
 if ((await pv()).includes("room")) {
-  [x, y] = await center('#pv b[data-go="room"]'); await tap(x, y); await sleep(300);
+  // The page names are a ring that starts at the page on screen: room can
+  // be past the edge, so swipe to it.
+  for (let i = 0; i < 6 && (await val(`document.querySelector("#pv b.on").textContent`)) !== "room"; i++) {
+    await touch("touchStart", 300, 60); for (let j = 1; j <= 8; j++) { await touch("touchMove", 300 - j * 25, 62); await sleep(15); } await touch("touchEnd"); await sleep(250);
+  }
+  check("swipe reaches room", (await val(`document.querySelector("#pv b.on").textContent`)) === "room");
   await shot("lite-room");
+  check("room draws the state in the glyph", (await val(`document.querySelectorAll("#p-room .tile svg").length`)) >= 2);
 }
 // swipe pages from the header area
 const before = await val(`document.querySelector("#pv b.on").textContent`);

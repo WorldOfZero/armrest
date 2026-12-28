@@ -752,15 +752,16 @@
 
     // room
     // Controls first: a lit tile is on or open, a dark one off or closed.
-    // The word under the name is the state Home Assistant reports.
-    const ctls = (s.controls || []).map((x) => {
+    // The word under the name is the state Home Assistant reports. The
+    // tiles stay in the page and change in place, so the glyph of a light
+    // or a blind animates the change once ([[ui]], the room page).
+    const items = (s.controls || []).map((x) => {
       const lit = x.state === "on" || x.state === "open" || x.state === "opening";
-      return `<button class="tile ctl t${lit ? " lit" : ""}${x.state ? "" : " unk"}${x.assumed ? " as" : ""}" data-a="ctl:${esc(x.id)}">` +
-        `${ICON_APPS[x.icon] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[x.icon]}</svg>` : ""}` +
-        `<span>${esc(x.label)}<small>${esc(x.state || "unknown")}</small></span></button>`;
-    }).join("");
-    const tiles = ctls + (s.scenes || []).map((x) => `<button class="tile t" data-a="scene:${x.id}">${esc(x.label)}</button>`).join("");
-    $("#p-room").innerHTML = (tiles ? `<div class="tiles">${tiles}</div>` : "") + "<h2>devices</h2>" + s.devices.map((d) => {
+      return { a: `ctl:${x.id}`, icon: x.icon, cls: `tile ctl t${lit ? " lit" : ""}${x.state ? "" : " unk"}${x.assumed ? " as" : ""}${x.state === "opening" || x.state === "closing" ? " moving" : ""}`,
+        html: `${esc(x.label)}<small>${esc(x.state || "unknown")}</small>` };
+    }).concat((s.scenes || []).map((x) => ({ a: `scene:${x.id}`, cls: "tile t", html: esc(x.label) })));
+    syncTiles(roomTiles, items);
+    roomDevs.innerHTML = "<h2>devices</h2>" + s.devices.map((d) => {
       const st = d.state;
       let v = !st.online ? '<span class="bad">offline</span>' : !st.observed ? `<span class="as">${esc(st.power || "unknown")}, assumed</span>` :
         `<span class="${st.power === "off" ? "off" : ""}">${esc(word(st))}</span>`;
@@ -770,6 +771,46 @@
     if (!keepGuess(s.volume)) volGuess = null;
     drawVolume();
     keepPressed();
+  }
+
+  // The room page keeps its tiles: syncTiles adds, moves and changes them
+  // in place, so a change of state animates (a redraw would restart it).
+  const roomTiles = document.createElement("div"), roomDevs = document.createElement("div");
+  roomTiles.className = "tiles";
+  $("#p-room").append(roomTiles, roomDevs);
+  function syncTiles(box, items) {
+    box.style.display = items.length ? "" : "none";
+    const old = new Map([...box.children].map((el) => [el.dataset.a, el]));
+    items.forEach((it, i) => {
+      let el = old.get(it.a);
+      if (!el || el.dataset.icon !== (it.icon || "")) {
+        const fresh = document.createElement("button");
+        fresh.dataset.a = it.a; fresh.dataset.icon = it.icon || "";
+        fresh.innerHTML = ctlGlyph(it.icon) + "<span></span>";
+        if (el) el.replaceWith(fresh);
+        el = fresh;
+      }
+      old.delete(it.a);
+      // Keep a press (down) and a tilt on the tile across the change.
+      const cls = it.cls + (el.classList.contains("down") ? " down" : "");
+      if (el.className !== cls) el.className = cls;
+      const label = el.lastElementChild;
+      if (label.innerHTML !== it.html) label.innerHTML = it.html;
+      if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    });
+    old.forEach((el) => el.remove());
+  }
+  // ctlGlyph is the glyph of a control tile. The bulb and the blinds
+  // animate: the rays of the bulb draw out and its glass fills when the
+  // light goes on; the slats roll up to the rail when the blinds open.
+  function ctlGlyph(name) {
+    if (name === "bulb") return '<svg class="gl bulb" viewBox="-3 -3 30 30">' +
+      '<g class="rays"><path d="M12 1v-2.5"/><path d="M17.7 3.3l1.8-1.8"/><path d="M6.3 3.3 4.5 1.5"/><path d="M20 9h2.5"/><path d="M4 9H1.5"/></g>' +
+      '<path class="glass" d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/><path d="M9 18h6M10 21h4"/></svg>';
+    if (name === "blinds") return '<svg class="gl blind" viewBox="0 0 24 24"><path class="rail" d="M3 3h18"/>' +
+      [6, 9, 12, 15].map((y, i) => `<path class="s s${i}" d="M5 ${y}h14"/>`).join("") +
+      '<g class="s bar"><path d="M4 18h16M12 18v2"/><circle cx="12" cy="21.5" r="1.3"/></g></svg>';
+    return ICON_APPS[name] ? `<svg class="gl" viewBox="0 0 24 24">${ICON_APPS[name]}</svg>` : "";
   }
 
   // glyph is the white icon of an app tile: a trace of the real icon, or a

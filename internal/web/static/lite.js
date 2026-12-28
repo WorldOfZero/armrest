@@ -295,12 +295,28 @@
     $("p-apps").innerHTML = apps.length ? '<div class="tiles">' + h + "</div>" : "";
   }
 
+  // ctlGlyph draws the state in the glyph, as the web app does, without
+  // the motion: a lit bulb has rays and a full glass; open blinds are
+  // rolled up to the rail.
+  function ctlGlyph(icon, lit) {
+    if (icon === "bulb") {
+      return '<svg viewBox="-3 -3 30 30">' + (lit ? '<path d="M12 1v-2.5M17.7 3.3l1.8-1.8M6.3 3.3 4.5 1.5M20 9h2.5M4 9H1.5"/>' : "") +
+        '<path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"' + (lit ? ' fill="#fff"' : "") + '/><path d="M9 18h6M10 21h4"/></svg>';
+    }
+    if (icon === "blinds") {
+      var ys = lit ? [4.6, 5.7, 6.8, 7.9] : [6, 9, 12, 15], bar = lit ? -8.7 : 0, h = '<svg viewBox="0 0 24 24"><path d="M3 3h18" stroke-width="2"/>';
+      for (var i = 0; i < ys.length; i++) h += '<path d="M5 ' + ys[i] + 'h14"/>';
+      return h + '<g transform="translate(0 ' + bar + ')"><path d="M4 18h16M12 18v2"/><circle cx="12" cy="21.5" r="1.3"/></g></svg>';
+    }
+    return ICON_APPS[icon] ? '<svg viewBox="0 0 24 24">' + ICON_APPS[icon] + "</svg>" : "";
+  }
+
   function drawRoom(s) {
     var h = "", c = s.controls || [], sc = s.scenes || [], i;
     for (i = 0; i < c.length; i++) {
       var x = c[i], lit = x.state === "on" || x.state === "open" || x.state === "opening";
       h += '<button class="tile' + (lit ? "" : " dark") + '" data-a="ctl:' + esc(x.id) + '"><span class="bg' + (lit ? " acb" : "") + '"></span>' +
-        (ICON_APPS[x.icon] ? '<svg viewBox="0 0 24 24">' + ICON_APPS[x.icon] + "</svg>" : "") +
+        ctlGlyph(x.icon, lit) +
         '<span class="lb">' + esc(x.label) + "<small>" + esc(x.state || "unknown") + "</small></span></button>";
     }
     for (i = 0; i < sc.length; i++) {
